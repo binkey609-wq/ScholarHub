@@ -144,7 +144,7 @@ async function init() {
     profile=result.profile||{};
     if(result.user) { const merged={...(user||{}),...result.user}; sessionStorage.setItem(userKey,JSON.stringify(merged)); }
     const name=profile.full_name||user?.user_metadata?.full_name||user?.email||'Student';
-    const avatar=document.getElementById('userAvatar'); if(avatar) avatar.textContent=name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
+    const avatar=document.getElementById('userAvatar'); if(avatar) { if(profile?.profile_image){avatar.innerHTML='<img src="'+esc(profile.profile_image)+'" alt="Profile photo" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}else avatar.textContent=name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase(); }
     const nameEl=document.querySelector('.profile-copy strong'); if(nameEl) nameEl.textContent=name;
   } catch(e) { showToast(e.message); }
   await renderHome();
