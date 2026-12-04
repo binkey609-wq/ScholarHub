@@ -82,7 +82,7 @@ app.post('/api/profile/photo', authenticate, avatarUpload.single('photo'), async
   if (!ext) return res.status(400).json({ error: 'Unsupported photo format.' });
   const objectPath = req.user.id + '/avatar.' + ext;
   const { error: uploadError } = await req.userSupabase.storage.from('profile-photos').upload(objectPath, req.file.buffer, { contentType: req.file.mimetype, upsert: true });
-  if (uploadError) return res.status(500).json({ error: 'Could not upload photo. Check the profile-photos bucket and policies.' });
+  if (uploadError) { console.error('ScholarHub profile photo upload failed:', uploadError.message); return res.status(500).json({ error: 'Profile photo upload failed: ' + uploadError.message }); }
   const { data: publicData } = supabase.storage.from('profile-photos').getPublicUrl(objectPath);
   const photoUrl = publicData.publicUrl + '?v=' + Date.now();
   const { error: profileError } = await req.userSupabase.from('profiles').update({ profile_image: photoUrl, updated_at: new Date().toISOString() }).eq('id', req.user.id);
