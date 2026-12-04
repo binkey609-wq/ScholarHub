@@ -1,4 +1,5 @@
 -- Student-owned profile photos. Public read URLs allow avatar display in the portal.
+alter table public.profiles add column if not exists profile_image text;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('profile-photos','profile-photos',true,5242880,array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public=true,file_size_limit=5242880,allowed_mime_types=excluded.allowed_mime_types;
@@ -12,4 +13,8 @@ using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::
 with check (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
 drop policy if exists "Users delete own profile photo" on storage.objects;
 create policy "Users delete own profile photo" on storage.objects for delete to authenticated
+using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
+
+drop policy if exists "Users read own profile photo" on storage.objects;
+create policy "Users read own profile photo" on storage.objects for select to authenticated
 using (bucket_id='profile-photos' and (storage.foldername(name))[1]=auth.uid()::text);
