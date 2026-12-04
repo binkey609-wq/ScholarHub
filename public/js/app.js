@@ -175,7 +175,7 @@ function applyLibraryFilters(){
  cards.forEach(card=>list.appendChild(card));let shown=0;
  cards.forEach(card=>{const match=(card.dataset.materialSearch||'').includes(query)&&(activeLibraryFilter==='all'||card.dataset.materialKind===activeLibraryFilter);card.hidden=!match;if(match)shown++;});
  const count=document.getElementById('unitMaterialCount');if(count)count.textContent=shown+' '+(shown===1?'resource':'resources');
- const empty=document.getElementById('unitSearchEmpty');if(empty)empty.hidden=shown!==0;
+ const empty=document.getElementById('unitSearchEmpty');if(empty)empty.hidden=shown!==0||cards.length===0;
  document.querySelectorAll('[data-library-filter]').forEach(btn=>{const active=btn.dataset.libraryFilter===activeLibraryFilter;btn.classList.toggle('is-active',active);btn.setAttribute('aria-pressed',String(active));});
 }
 appRoot.addEventListener('input',event=>{if(event.target.id==='unitMaterialSearch')applyLibraryFilters();});
