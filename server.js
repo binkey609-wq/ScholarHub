@@ -10,6 +10,7 @@ const ADMIN_EMAIL = 'ebeitimothy19@gmail.com';
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
+const avatarUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 }, fileFilter: (_req, file, cb) => { const ok = /^image\/(jpeg|png|webp)$/.test(file.mimetype); cb(ok ? null : new Error('Profile photos must be JPG, PNG or WebP.'), ok); } });
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 20 * 1024 * 1024 },
@@ -74,6 +75,20 @@ app.post('/api/auth/login', requireSupabase, async (req, res) => {
   return res.json({ message: 'Logged in successfully.', session: data.session, user: data.user });
 });
 app.post('/api/auth/logout', (_req, res) => res.json({ message: 'Logged out.' }));
+
+app.post('/api/profile/photo', authenticate, avatarUpload.single('photo'), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Choose a JPG, PNG or WebP photo.' });
+  const ext = ({ 'image/jpeg':'jpg', 'image/png':'png', 'image/webp':'webp' })[req.file.mimetype];
+  if (!ext) return res.status(400).json({ error: 'Unsupported photo format.' });
+  const objectPath = req.user.id + '/avatar.' + ext;
+  const { error: uploadError } = await req.userSupabase.storage.from('profile-photos').upload(objectPath, req.file.buffer, { contentType: req.file.mimetype, upsert: true });
+  if (uploadError) return res.status(500).json({ error: 'Could not upload photo. Check the profile-photos bucket and policies.' });
+  const { data: publicData } = supabase.storage.from('profile-photos').getPublicUrl(objectPath);
+  const photoUrl = publicData.publicUrl + '?v=' + Date.now();
+  const { error: profileError } = await req.userSupabase.from('profiles').update({ profile_image: photoUrl, updated_at: new Date().toISOString() }).eq('id', req.user.id);
+  if (profileError) return res.status(500).json({ error: 'Photo uploaded, but profile could not be updated.' });
+  return res.json({ message: 'Profile photo updated.', profile_image: photoUrl });
+});
 
 app.get('/api/profile', authenticate, async (req, res) => {
   const { data, error } = await req.userSupabase.from('profiles')
