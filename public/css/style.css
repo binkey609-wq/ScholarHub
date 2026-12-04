@@ -308,3 +308,36 @@ body.dark-mode .library-premium{background:#493719;color:#ffd27a}
  .app-shell .portal-stat-action strong{font-size:12px}
  .app-shell .portal-lower .panel{padding:13px}
 }
+
+
+/* Final mobile dashboard layout: compact overview and resource rows */
+@media(max-width:650px){
+ .portal-stats{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;gap:10px!important}
+ .portal-stats .portal-stat-action{height:auto!important;min-height:132px!important;max-height:142px!important;align-self:start!important;display:grid!important;grid-template-columns:34px minmax(0,1fr)!important;grid-template-rows:auto 1fr!important;align-items:center!important;column-gap:9px!important;row-gap:7px!important;padding:11px!important;border-radius:14px!important}
+ .portal-stats .portal-stat-action .stat-icon{grid-column:1;grid-row:1/3;width:34px;height:34px;display:grid;place-items:center;font-size:17px!important;padding:0!important;margin:0!important}
+ .portal-stats .portal-stat-action>div{grid-column:2;grid-row:1/3;gap:4px!important;min-width:0}
+ .portal-stats .portal-stat-action small{font-size:10px!important;line-height:1.3}
+ .portal-stats .portal-stat-action strong{font-size:12px!important;line-height:1.3!important}
+ .portal-stats .portal-stat-action .stat-foot{font-size:10px!important;line-height:1.3;margin-top:1px}
+ .portal-section-heading{margin:18px 0 10px!important}
+ .portal-section-heading h2{font-size:18px!important;line-height:1.25}
+ .portal-section-heading .section-subtitle{font-size:11px!important}
+ .portal-lower{margin-top:12px!important}
+ .portal-lower .panel{padding:13px!important;border-radius:14px!important}
+ .portal-lower .panel-heading{margin-bottom:8px!important;gap:8px}
+ .portal-lower .panel-heading h3{font-size:14px!important}
+ .portal-lower .text-btn{font-size:10px!important}
+ .portal-lower .material{display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;gap:8px!important;align-items:center!important;padding:11px 0!important}
+ .portal-lower .material .file-icon{grid-column:1;grid-row:1;width:36px!important;height:36px!important;font-size:16px!important}
+ .portal-lower .material .material-info{grid-column:2/4;grid-row:1;min-width:0}
+ .portal-lower .material .material-info strong{font-size:12px!important;line-height:1.3}
+ .portal-lower .material .material-info span{font-size:10px!important;line-height:1.4}
+ .portal-lower .material .notification-count{grid-column:1/3;grid-row:2;justify-self:start;font-size:9px!important;padding:5px 8px!important}
+ .portal-lower .material .download-btn{grid-column:3;grid-row:2;justify-self:end;font-size:10px!important;padding:7px 9px!important}
+ .portal-lower .notification{padding:9px 0!important}
+}
+@media(max-width:380px){
+ .portal-stats{gap:8px!important}
+ .portal-stats .portal-stat-action{min-height:126px!important;padding:9px!important;grid-template-columns:30px minmax(0,1fr)!important;column-gap:7px!important}
+ .portal-stats .portal-stat-action .stat-icon{width:30px;height:30px;font-size:15px!important}
+}
