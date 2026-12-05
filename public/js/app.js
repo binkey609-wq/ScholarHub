@@ -144,6 +144,22 @@ async function renderSection(section) {
     document.getElementById('settingsLogout')?.addEventListener('click',logout);
   }
 }
+function showMaterialViewer(material) {
+  const existing=document.getElementById('materialViewer');
+  existing?.remove();
+  const title=esc(material.title||'Academic material');
+  const mime=String(material.mime_type||'').toLowerCase();
+  const previewable=mime==='application/pdf'||mime.startsWith('image/');
+  const overlay=document.createElement('div');
+  overlay.id='materialViewer';
+  overlay.className='material-viewer-overlay';
+  overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>Preview and download your learning material</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url)+'" download="'+esc(material.file_name||'academic-material')+'">⬇ Download file</a><a class="outline-btn material-open-new" href="'+esc(material.url)+'" target="_blank" rel="noopener">Open in new tab ↗</a><span class="material-viewer-expiry">Secure link expires in 5 minutes</span></div><div class="material-preview">'+(previewable?'<iframe title="Document preview" src="'+esc(material.url)+'" loading="lazy"></iframe>':'<div class="material-preview-fallback"><span>📄</span><strong>Preview may not be supported for this file type.</strong><p>Use Open in new tab or Download file to view it with a compatible app.</p></div>')+'</div></section>';
+  document.body.appendChild(overlay);
+  const close=()=>overlay.remove();
+  overlay.querySelector('.material-viewer-close')?.addEventListener('click',close);
+  overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
+  document.addEventListener('keydown',function escViewer(e){if(e.key==='Escape'&&document.getElementById('materialViewer')){close();document.removeEventListener('keydown',escViewer);}});
+}
 async function logout() {
   try { await fetch('/api/auth/logout',{method:'POST'}); } catch {}
   sessionStorage.removeItem(sessionKey); sessionStorage.removeItem(userKey); window.location.replace('/login');
@@ -215,18 +231,14 @@ appRoot.addEventListener('click', async event => {
   }
   const openButton = event.target.closest('[data-open-material]');
   if (!openButton) return;
-  const newTab = window.open('about:blank', '_blank');
-  if (newTab) newTab.document.write('<p style="font-family:system-ui;padding:2rem">Opening your academic material…</p>');
   openButton.disabled = true;
   const oldLabel = openButton.textContent;
-  openButton.textContent = 'Opening…';
+  openButton.textContent = 'Loading…';
   try {
     const result = await api('/api/materials/' + encodeURIComponent(openButton.dataset.openMaterial) + '/open');
-    if (newTab) newTab.location.href = result.url;
-    else window.location.href = result.url;
+    showMaterialViewer(result);
   } catch (error) {
-    if (newTab) newTab.close();
-    showToast(error.message);
+    showToast(error.message || 'We could not open this material. Please try again.');
   } finally {
     openButton.disabled = false;
     openButton.textContent = oldLabel;
