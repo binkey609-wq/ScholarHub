@@ -154,7 +154,7 @@ app.post('/api/course-combinations/select', authenticate, async (req, res) => {
   }
 });
 app.get('/api/materials', authenticate, async (req, res) => {
-  const { data, error } = await req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,created_at').order('created_at', { ascending: false }).limit(100);
+  const { data, error } = await req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,material_type,created_at').order('created_at', { ascending: false }).limit(100);
   if (error) return res.status(500).json({ error: 'Could not load materials. Run the latest database schema and policies.' });
   return res.json({ materials: data || [] });
 });
@@ -256,6 +256,8 @@ app.post('/api/admin/materials', authenticate, requireAdmin, upload.single('file
   const title = String(req.body.title || '').trim();
   const description = String(req.body.description || '').trim();
   const isPaid = String(req.body.is_paid || 'false') === 'true';
+  const materialType = String(req.body.material_type || '');
+  if (!['notes', 'papers'].includes(materialType)) return res.status(400).json({ error: 'Choose whether this upload is Notes or Past Papers.' });
   if (!title) return res.status(400).json({ error: 'Material title is required.' });
   const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
   const storagePath = req.user.id + '/' + Date.now() + '-' + safeName;
@@ -263,8 +265,8 @@ app.post('/api/admin/materials', authenticate, requireAdmin, upload.single('file
   const { error: storageError } = await client.storage.from('materials').upload(storagePath, req.file.buffer, { contentType: req.file.mimetype, upsert: false });
   if (storageError) return res.status(400).json({ error: 'File upload failed: ' + storageError.message + '. Check the private materials bucket and Storage policies in supabase/schema.sql.' });
   const { data, error } = await client.from('materials').insert({
-    title, description: description || null, file_path: storagePath, is_paid: isPaid, uploaded_by: req.user.id
-  }).select('id,title,description,file_path,is_paid,created_at').single();
+    title, description: description || null, file_path: storagePath, is_paid: isPaid, material_type: materialType, uploaded_by: req.user.id
+  }).select('id,title,description,file_path,is_paid,material_type,created_at').single();
   if (error) {
     await client.storage.from('materials').remove([storagePath]);
     return res.status(400).json({ error: 'File uploaded but database record failed: ' + error.message });
