@@ -51,6 +51,7 @@ create table if not exists public.materials (
   unit_id uuid references public.units(id) on delete set null,
   file_path text not null,
   is_paid boolean not null default false,
+  material_type text not null default 'notes' check (material_type in ('notes','papers')),
   uploaded_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
