@@ -180,11 +180,16 @@ app.get('/api/materials/:id/open', authenticate, async (req, res) => {
     if (!subscription) return res.status(403).json({ error: 'This is premium material. Please activate a package to open it.' });
   }
 
-  const { data: signed, error: storageError } = await req.userSupabase.storage
-    .from('materials')
-    .createSignedUrl(material.file_path, 300);
-  if (storageError || !signed?.signedUrl) return res.status(500).json({ error: 'Could not open this file. Ask the administrator to check its upload.' });
-  return res.json({ url: signed.signedUrl, title: material.title });
+  const rawName = String(material.file_path || '').split('/').pop() || 'academic-material';
+  const extension = rawName.includes('.') ? rawName.split('.').pop().toLowerCase() : '';
+  const mimeTypes = { pdf:'application/pdf', doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt:'text/plain', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png' };
+  const fileName = String(material.title || 'academic-material').replace(/[\\/:*?"<>|]+/g, '-').trim() + (extension ? '.' + extension : '');
+  const [{ data: preview, error: previewError }, { data: download, error: downloadError }] = await Promise.all([
+    req.userSupabase.storage.from('materials').createSignedUrl(material.file_path, 300),
+    req.userSupabase.storage.from('materials').createSignedUrl(material.file_path, 300, { download: fileName })
+  ]);
+  if (previewError || downloadError || !preview?.signedUrl || !download?.signedUrl) return res.status(500).json({ error: 'We could not prepare this file. Please try again, or contact the administrator if it keeps failing.' });
+  return res.json({ url: preview.signedUrl, download_url: download.signedUrl, title: material.title, file_name: fileName, mime_type: mimeTypes[extension] || 'application/octet-stream' });
 });
 
 app.get('/api/referrals', authenticate, async (req, res) => {
