@@ -1,1 +1,3 @@
 alter table public.materials add column if not exists material_type text not null default 'notes' check (material_type in ('notes','papers'));
+
+update public.materials set material_type='papers' where lower(coalesce(title,'')||' '||coalesce(description,'')) ~ '(past[[:space:]]*paper|previous[[:space:]]*(year|exam)?[[:space:]]*paper|exam(ination)?[[:space:]]*paper|end[-[:space:]]*semester[[:space:]]*(paper|exam)|mid[-[:space:]]*term[[:space:]]*paper|\mcat[[:space:]]*[0-9]*\M)';
