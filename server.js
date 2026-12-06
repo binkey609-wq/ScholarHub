@@ -270,7 +270,7 @@ app.post('/api/admin/notifications', authenticate, requireAdmin, async (req, res
     .select('id,title,message,created_at')
     .single();
   if (error) return res.status(500).json({ error: 'Could not publish notification. Check the notifications table permissions.' });
-  const push = await sendPushToAll(supabase, { title, body: message, url: '/dashboard', tag: data.id });
+  const push = await sendPushToAll(req.userSupabase, { title, body: message, url: '/dashboard', tag: data.id });
   return res.status(201).json({ message: push.skipped ? 'Announcement published in portal; browser push is not configured yet.' : 'Announcement published and push sent to ' + push.sent + ' subscribed device(s).', notification: data, push });
 });
 
@@ -307,7 +307,7 @@ app.post('/api/admin/materials', authenticate, requireAdmin, upload.single('file
     await client.storage.from('materials').remove([storagePath]);
     return res.status(400).json({ error: 'File uploaded but database record failed: ' + error.message });
   }
-  await sendPushToAll(supabase, { title: 'New ' + (materialType === 'papers' ? 'past paper' : 'lecture notes') + ' added', body: title, url: '/dashboard', tag: data.id });
+  await sendPushToAll(req.userSupabase, { title: 'New ' + (materialType === 'papers' ? 'past paper' : 'lecture notes') + ' added', body: title, url: '/dashboard', tag: data.id });
   return res.status(201).json({ message: 'Material uploaded successfully.', material: data });
 });
 app.use((err, _req, res, _next) => {
