@@ -13,3 +13,10 @@ drop policy if exists "Users manage own push subscriptions" on public.push_subsc
 create policy "Users manage own push subscriptions" on public.push_subscriptions
  for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on public.push_subscriptions to authenticated;
+
+drop policy if exists "Admin reads push subscriptions" on public.push_subscriptions;
+create policy "Admin reads push subscriptions" on public.push_subscriptions
+ for select to authenticated using (public.is_scholarhub_admin());
+drop policy if exists "Admin deletes expired push subscriptions" on public.push_subscriptions;
+create policy "Admin deletes expired push subscriptions" on public.push_subscriptions
+ for delete to authenticated using (public.is_scholarhub_admin());
