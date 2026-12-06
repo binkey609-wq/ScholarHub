@@ -74,12 +74,35 @@ app.post('/api/auth/signup', requireSupabase, async (req, res) => {
   const normalizedEmail = String(email).trim().toLowerCase();
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail, password: String(password),
-    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: String(course).trim() } }
+    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: String(course).trim(), referral_code: String(referralCode || '').trim().toUpperCase() } }
   });
   if (error) return res.status(400).json({ error: error.message });
   if (!data.session) return res.status(200).json({ message: 'Account created. Check your email to confirm your account, then log in.' });
   if (referralCode && data.user?.id) { const code=String(referralCode).trim().toUpperCase(); const { data: referrer }=await supabase.from('profiles').select('id').eq('referral_code',code).maybeSingle(); if(referrer && referrer.id!==data.user.id) await supabase.from('referrals').insert({referrer_id:referrer.id,referred_user_id:data.user.id}); }
   return res.status(201).json({ message: 'Account created successfully.', session: data.session, user: data.user });
+});
+app.post('/api/auth/verify-email', requireSupabase, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const token = String(req.body?.token || '').trim().replace(/\\s+/g, '');
+  if (!email || !/^\\d{6}$/.test(token)) return res.status(400).json({ error: 'Enter the six-digit code sent to your email.' });
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error || !data.session || !data.user) return res.status(400).json({ error: error?.message || 'The code could not be verified. Request a new code and try again.' });
+  const referralCode = String(data.user.user_metadata?.referral_code || '').trim().toUpperCase();
+  if (referralCode) {
+    const { data: referrer } = await supabase.from('profiles').select('id').eq('referral_code', referralCode).maybeSingle();
+    if (referrer && referrer.id !== data.user.id) {
+      const { error: referralError } = await supabase.from('referrals').insert({ referrer_id: referrer.id, referred_user_id: data.user.id });
+      if (referralError) console.warn('Referral recording failed:', referralError.message);
+    }
+  }
+  return res.json({ message: 'Email verified. Your account is ready.', session: data.session, user: data.user });
+});
+app.post('/api/auth/resend-confirmation', requireSupabase, async (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  if (!email) return res.status(400).json({ error: 'Enter your email address first.' });
+  const { error } = await supabase.auth.resend({ type: 'signup', email });
+  if (error) return res.status(400).json({ error: error.message });
+  return res.json({ message: 'A new verification code has been sent. Check your inbox and spam folder.' });
 });
 app.post('/api/auth/login', requireSupabase, async (req, res) => {
   const { email, password } = req.body || {};
