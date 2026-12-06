@@ -177,11 +177,20 @@ function showMaterialViewer(material) {
   existing?.remove();
   const title=esc(material.title||'Academic material');
   const mime=String(material.mime_type||'').toLowerCase();
-  const previewable=mime==='application/pdf'||mime.startsWith('image/');
+  const fileName=String(material.file_name||'').toLowerCase();
+  const isImage=mime.startsWith('image/');
+  const isPdf=mime==='application/pdf'||fileName.endsWith('.pdf');
+  const isWord=/wordprocessingml|msword/.test(mime)||/\\.(doc|docx)$/.test(fileName);
+  const isPowerPoint=/presentationml|powerpoint/.test(mime)||/\\.(ppt|pptx)$/.test(fileName);
+  const officePreview=(isWord||isPowerPoint)&&material.url
+    ? 'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(material.url)
+    : '';
+  const previewUrl=isImage||isPdf?material.url:officePreview;
+  const previewable=Boolean(previewUrl);
   const overlay=document.createElement('div');
   overlay.id='materialViewer';
   overlay.className='material-viewer-overlay';
-  overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>Preview and download your learning material</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url)+'" download="'+esc(material.file_name||'academic-material')+'">⬇ Download file</a><a class="outline-btn material-open-new" href="'+esc(material.url)+'" target="_blank" rel="noopener">Open in new tab ↗</a><span class="material-viewer-expiry">Secure link expires in 5 minutes</span></div><div class="material-preview">'+(previewable?'<iframe title="Document preview" src="'+esc(material.url)+'" loading="lazy"></iframe>':'<div class="material-preview-fallback"><span>📄</span><strong>Preview may not be supported for this file type.</strong><p>Use Open in new tab or Download file to view it with a compatible app.</p></div>')+'</div></section>';
+  overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>'+(isWord?'Word document preview':isPowerPoint?'PowerPoint presentation preview':'Preview and download your learning material')+'</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url)+'" download="'+esc(material.file_name||'academic-material')+'">⬇ Download file</a><a class="outline-btn material-open-new" href="'+esc(material.download_url||material.url)+'" target="_blank" rel="noopener">Open / save file ↗</a><span class="material-viewer-expiry">Secure link expires in 5 minutes</span></div><div class="material-preview">'+(previewable?'<iframe title="Document preview" src="'+esc(previewUrl)+'" loading="lazy" allow="fullscreen"></iframe>':'<div class="material-preview-fallback"><span>📄</span><strong>Preview is not available for this file type.</strong><p>Download the file and open it using a compatible app on your phone.</p></div>')+'</div></section>';
   document.body.appendChild(overlay);
   const close=()=>overlay.remove();
   overlay.querySelector('.material-viewer-close')?.addEventListener('click',close);
