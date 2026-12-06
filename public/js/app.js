@@ -180,8 +180,8 @@ function showMaterialViewer(material) {
   const fileName=String(material.file_name||'').toLowerCase();
   const isImage=mime.startsWith('image/');
   const isPdf=mime==='application/pdf'||fileName.endsWith('.pdf');
-  const isWord=/wordprocessingml|msword/.test(mime)||/\\.(doc|docx)$/.test(fileName);
-  const isPowerPoint=/presentationml|powerpoint/.test(mime)||/\\.(ppt|pptx)$/.test(fileName);
+  const isWord=/wordprocessingml|msword/.test(mime)||/\.(doc|docx)$/.test(fileName);
+  const isPowerPoint=/presentationml|powerpoint/.test(mime)||/\.(ppt|pptx)$/.test(fileName);
   const officePreview=(isWord||isPowerPoint)&&material.url
     ? 'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(material.url)
     : '';
