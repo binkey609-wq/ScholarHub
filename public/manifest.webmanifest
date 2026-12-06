@@ -1,0 +1,15 @@
+{
+  "id": "/dashboard",
+  "name": "ScholarHub – Academic Learning",
+  "short_name": "ScholarHub",
+  "description": "Quick access to your academic notes and past papers.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f7fb",
+  "theme_color": "#315bea",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/icons/scholarhub.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
