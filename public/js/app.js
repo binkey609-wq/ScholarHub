@@ -248,3 +248,31 @@ document.getElementById('notificationBtn')?.addEventListener('click',()=>renderN
 document.getElementById('menuBtn')?.addEventListener('click',()=>sidebar?.classList.toggle('open'));
 document.getElementById('logoutBtn')?.addEventListener('click',logout);
 init();
+
+/* Installable ScholarHub PWA */
+let deferredInstallPrompt = null;
+const installButton = document.getElementById('installAppBtn');
+function setInstallButtonLabel(label){ if(installButton){const span=installButton.querySelector('span');if(span)span.textContent=label;} }
+function showInstallHelp(){
+  showToast(/iphone|ipad|ipod/i.test(navigator.userAgent) ? 'On iPhone: tap Share, then Add to Home Screen.' : 'Open your browser menu and choose Install app or Add to Home screen.');
+}
+window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();deferredInstallPrompt=event;
+  setInstallButtonLabel('Install ScholarHub');
+});
+window.addEventListener('appinstalled',()=>{
+  deferredInstallPrompt=null;setInstallButtonLabel('ScholarHub installed');showToast('ScholarHub installed successfully.');
+});
+installButton?.addEventListener('click',async()=>{
+  if(deferredInstallPrompt){
+    deferredInstallPrompt.prompt();
+    const choice=await deferredInstallPrompt.userChoice;
+    if(choice?.outcome==='accepted')showToast('Installing ScholarHub…');
+    deferredInstallPrompt=null;
+  }else if(window.matchMedia('(display-mode: standalone)').matches){
+    showToast('ScholarHub is already installed.');
+  }else showInstallHelp();
+});
+if('serviceWorker' in navigator && location.protocol==='https:'){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+}
