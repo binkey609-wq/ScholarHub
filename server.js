@@ -3,6 +3,20 @@ const express = require('express');
 const path = require('path');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
+const webpush = require('web-push');
+const pushConfigured = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
+if (pushConfigured) webpush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
+async function sendPushToAll(client, payload) {
+  if (!pushConfigured) return { sent: 0, skipped: true };
+  const { data: subs, error } = await client.from('push_subscriptions').select('id,endpoint,p256dh,auth');
+  if (error) { console.error('Push subscription lookup failed:', error.message); return { sent: 0 }; }
+  let sent = 0;
+  for (const sub of subs || []) {
+    try { await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload)); sent++; }
+    catch (err) { if (err.statusCode === 404 || err.statusCode === 410) await client.from('push_subscriptions').delete().eq('id', sub.id); else console.warn('Push delivery failed:', err.statusCode || err.message); }
+  }
+  return { sent };
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -204,6 +218,22 @@ app.get('/api/referrals', authenticate, async (req, res) => {
   return res.json({ referral_code: referralCode, referral_link: referralLink, total_referred: totalReferred, joined_count: totalReferred });
 });
 
+app.get('/api/push/config', authenticate, (_req, res) => res.json({ enabled: pushConfigured, publicKey: pushConfigured ? process.env.VAPID_PUBLIC_KEY : null }));
+app.post('/api/push/subscribe', authenticate, async (req, res) => {
+  if (!pushConfigured) return res.status(503).json({ error: 'Push notifications are not configured on the server yet.' });
+  const sub = req.body || {};
+  if (!sub.endpoint || !sub.keys?.p256dh || !sub.keys?.auth) return res.status(400).json({ error: 'Invalid browser push subscription.' });
+  const { error } = await req.userSupabase.from('push_subscriptions').upsert({ user_id: req.user.id, endpoint: sub.endpoint, p256dh: sub.keys.p256dh, auth: sub.keys.auth, updated_at: new Date().toISOString() }, { onConflict: 'endpoint' });
+  if (error) return res.status(500).json({ error: 'Could not save this device subscription. Run the push notifications migration.' });
+  return res.json({ message: 'Push notifications enabled on this device.' });
+});
+app.delete('/api/push/subscribe', authenticate, async (req, res) => {
+  const endpoint = String(req.body?.endpoint || '');
+  if (!endpoint) return res.status(400).json({ error: 'Device endpoint is required.' });
+  const { error } = await req.userSupabase.from('push_subscriptions').delete().eq('user_id', req.user.id).eq('endpoint', endpoint);
+  if (error) return res.status(500).json({ error: 'Could not disable push notifications.' });
+  return res.json({ message: 'Push notifications disabled on this device.' });
+});
 app.get('/api/notifications', authenticate, async (req, res) => {
   const { data, error } = await req.userSupabase
     .from('notifications')
@@ -240,7 +270,8 @@ app.post('/api/admin/notifications', authenticate, requireAdmin, async (req, res
     .select('id,title,message,created_at')
     .single();
   if (error) return res.status(500).json({ error: 'Could not publish notification. Check the notifications table permissions.' });
-  return res.status(201).json({ message: 'Notification sent to students.', notification: data });
+  const push = await sendPushToAll(supabase, { title, body: message, url: '/dashboard', tag: data.id });
+  return res.status(201).json({ message: push.skipped ? 'Announcement published in portal; browser push is not configured yet.' : 'Announcement published and push sent to ' + push.sent + ' subscribed device(s).', notification: data, push });
 });
 
 app.get('/api/support',authenticate,async(req,res)=>{const q=await req.userSupabase.from('support_threads').select('id,subject,status,created_at,updated_at').eq('user_id',req.user.id).order('updated_at',{ascending:false});if(q.error)return res.status(500).json({error:'Help Center database missing. Run its Supabase migration.'});const ids=q.data.map(t=>t.id);let ms=[];if(ids.length){const m=await req.userSupabase.from('support_messages').select('id,thread_id,sender_role,message,created_at').in('thread_id',ids).order('created_at');if(m.error)return res.status(500).json({error:'Unable to load messages.'});ms=m.data;}res.json({threads:q.data.map(t=>({...t,messages:ms.filter(m=>m.thread_id===t.id)}))});});
@@ -276,6 +307,7 @@ app.post('/api/admin/materials', authenticate, requireAdmin, upload.single('file
     await client.storage.from('materials').remove([storagePath]);
     return res.status(400).json({ error: 'File uploaded but database record failed: ' + error.message });
   }
+  await sendPushToAll(supabase, { title: 'New ' + (materialType === 'papers' ? 'past paper' : 'lecture notes') + ' added', body: title, url: '/dashboard', tag: data.id });
   return res.status(201).json({ message: 'Material uploaded successfully.', material: data });
 });
 app.use((err, _req, res, _next) => {
