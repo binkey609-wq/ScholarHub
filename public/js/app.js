@@ -1,9 +1,9 @@
 const sessionKey = 'scholarhub_session';
 const userKey = 'scholarhub_user';
-const session = (() => { try { return JSON.parse(sessionStorage.getItem(sessionKey) || 'null'); } catch { return null; } })();
+let session = (() => { try { return JSON.parse(localStorage.getItem(sessionKey) || 'null'); } catch { return null; } })();
 if (!session?.access_token) window.location.replace('/login');
 
-const user = (() => { try { return JSON.parse(sessionStorage.getItem(userKey) || 'null'); } catch { return null; } })();
+const user = (() => { try { return JSON.parse(localStorage.getItem(userKey) || 'null'); } catch { return null; } })();
 const toast = document.getElementById('toast');
 const sidebar = document.getElementById('sidebar');
 const pageTitle = document.getElementById('pageTitle');
@@ -32,7 +32,19 @@ async function api(path, options = {}) {
     headers: { Authorization: 'Bearer ' + session.access_token, ...(options.headers || {}) }
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) { sessionStorage.clear(); window.location.replace('/login'); throw new Error('Your session expired. Please log in again.'); }
+  if (response.status === 401 && session?.refresh_token) {
+    try {
+      const refreshResponse = await fetch('/api/auth/refresh', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: session.refresh_token }) });
+      const refreshed = await refreshResponse.json().catch(() => ({}));
+      if (refreshResponse.ok && refreshed.session?.access_token) {
+        session = refreshed.session;
+        localStorage.setItem(sessionKey, JSON.stringify(session));
+        if (refreshed.user) localStorage.setItem(userKey, JSON.stringify(refreshed.user));
+        return api(path, options);
+      }
+    } catch (_) {}
+  }
+  if (response.status === 401) { localStorage.removeItem(sessionKey); localStorage.removeItem(userKey); window.location.replace('/login'); throw new Error('Your session expired. Please log in again.'); }
   if (!response.ok) throw new Error(data.error || 'Request failed.');
   return data;
 }
@@ -178,13 +190,13 @@ function showMaterialViewer(material) {
 }
 async function logout() {
   try { await fetch('/api/auth/logout',{method:'POST'}); } catch {}
-  sessionStorage.removeItem(sessionKey); sessionStorage.removeItem(userKey); window.location.replace('/login');
+  localStorage.removeItem(sessionKey); localStorage.removeItem(userKey); window.location.replace('/login');
 }
 async function init() {
   try {
     const result=await api('/api/profile');
     profile=result.profile||{};
-    if(result.user) { const merged={...(user||{}),...result.user}; sessionStorage.setItem(userKey,JSON.stringify(merged)); }
+    if(result.user) { const merged={...(user||{}),...result.user}; localStorage.setItem(userKey,JSON.stringify(merged)); }
     const name=profile.full_name||user?.user_metadata?.full_name||user?.email||'Student';
     const avatar=document.getElementById('userAvatar'); if(avatar) { if(profile?.profile_image){avatar.innerHTML='<img src="'+esc(profile.profile_image)+'" alt="Profile photo" style="width:100%;height:100%;object-fit:cover;border-radius:50%">';}else avatar.textContent=name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase(); }
     const nameEl=document.querySelector('.profile-copy strong'); if(nameEl) nameEl.textContent=name;
