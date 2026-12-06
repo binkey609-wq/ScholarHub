@@ -89,6 +89,13 @@ app.post('/api/auth/login', requireSupabase, async (req, res) => {
   return res.json({ message: 'Logged in successfully.', session: data.session, user: data.user });
 });
 app.post('/api/auth/logout', (_req, res) => res.json({ message: 'Logged out.' }));
+app.post('/api/auth/refresh', requireSupabase, async (req, res) => {
+  const refreshToken = String(req.body?.refresh_token || '');
+  if (!refreshToken) return res.status(400).json({ error: 'Refresh token is required.' });
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: refreshToken });
+  if (error || !data.session) return res.status(401).json({ error: 'Your saved session has expired. Please log in again.' });
+  return res.json({ session: data.session, user: data.user });
+});
 
 app.post('/api/profile/photo', authenticate, avatarUpload.single('photo'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Choose a JPG, PNG or WebP photo.' });
