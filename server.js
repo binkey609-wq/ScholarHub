@@ -174,10 +174,12 @@ app.post('/api/auth/signup', requireSupabase, async (req, res) => {
   const { fullName, email, password, yearOfStudy, course, referralCode } = req.body || {};
   if (!fullName || !email || !password || !yearOfStudy || !course) return res.status(400).json({ error: 'Please complete all required fields.' });
   if (String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  const { data: selectedCourse, error: courseError } = await supabase.from('courses').select('id,name').eq('name', String(course).trim()).maybeSingle();
+  if (courseError || !selectedCourse) return res.status(400).json({ error: 'Choose a valid course from the course list.' });
   const normalizedEmail = String(email).trim().toLowerCase();
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail, password: String(password),
-    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: String(course).trim(), referral_code: String(referralCode || '').trim().toUpperCase() } }
+    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: selectedCourse.name, course_id: selectedCourse.id, referral_code: String(referralCode || '').trim().toUpperCase() } }
   });
   if (error) return res.status(400).json({ error: error.message });
   if (!data.session) return res.status(200).json({ message: 'Account created. Check your email to confirm your account, then log in.' });
@@ -301,18 +303,30 @@ app.post('/api/course-combinations/select', authenticate, async (req, res) => {
   }
 });
 app.get('/api/materials', authenticate, async (req, res) => {
-  const { data, error } = await req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,material_type,created_at').order('created_at', { ascending: false }).limit(100);
-  if (error) return res.status(500).json({ error: 'Could not load materials. Run the latest database schema and policies.' });
+  const isAdmin = String(req.user.email || '').toLowerCase() === ADMIN_EMAIL;
+  let query = req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,material_type,course_id,created_at').order('created_at', { ascending: false }).limit(200);
+  if (!isAdmin) {
+    const { data: studentProfile, error: profileError } = await req.userSupabase.from('profiles').select('course_id').eq('id', req.user.id).maybeSingle();
+    if (profileError) return res.status(500).json({ error: 'Could not verify your registered course.' });
+    if (!studentProfile?.course_id) return res.status(403).json({ error: 'Your course is not linked to your account. Contact the administrator.' });
+    query = query.eq('course_id', studentProfile.course_id);
+  }
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: 'Could not load materials. Run the course access migration in Supabase.' });
   return res.json({ materials: data || [] });
 });
 app.get('/api/materials/:id/open', authenticate, async (req, res) => {
   const { data: material, error } = await req.userSupabase
     .from('materials')
-    .select('id,title,file_path,is_paid')
+    .select('id,title,file_path,is_paid,course_id')
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return res.status(500).json({ error: 'Could not find this material. Please try again.' });
   if (!material) return res.status(404).json({ error: 'This material is no longer available.' });
+  if (String(req.user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+    const { data: studentProfile, error: profileError } = await req.userSupabase.from('profiles').select('course_id').eq('id', req.user.id).maybeSingle();
+    if (profileError || !studentProfile?.course_id || material.course_id !== studentProfile.course_id) return res.status(403).json({ error: 'This resource belongs to a different course and is not available to your account.' });
+  }
 
   if (material.is_paid) {
     const { data: subscription, error: subscriptionError } = await req.userSupabase
@@ -348,6 +362,10 @@ app.get('/api/materials/:id/content', authenticate, async (req, res) => {
     .maybeSingle();
   if (error) return res.status(500).json({ error: 'Could not find this material. Please try again.' });
   if (!material) return res.status(404).json({ error: 'This material is no longer available.' });
+  if (String(req.user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+    const { data: studentProfile, error: profileError } = await req.userSupabase.from('profiles').select('course_id').eq('id', req.user.id).maybeSingle();
+    if (profileError || !studentProfile?.course_id || material.course_id !== studentProfile.course_id) return res.status(403).json({ error: 'This resource belongs to a different course and is not available to your account.' });
+  }
 
   if (material.is_paid) {
     const { data: subscription, error: subscriptionError } = await req.userSupabase
@@ -450,6 +468,11 @@ app.post('/api/support',authenticate,async(req,res)=>{const subject=String(req.b
 app.post('/api/support/:id/messages',authenticate,async(req,res)=>{const message=String(req.body?.message||'').trim();if(!message||message.length>5000)return res.status(400).json({error:'Enter a message up to 5000 characters.'});const t=await req.userSupabase.from('support_threads').select('id').eq('id',req.params.id).eq('user_id',req.user.id).maybeSingle();if(t.error||!t.data)return res.status(404).json({error:'Conversation not found.'});const m=await req.userSupabase.from('support_messages').insert({thread_id:t.data.id,sender_id:req.user.id,sender_role:'student',message});if(m.error)return res.status(500).json({error:'Reply could not be sent.'});await req.userSupabase.from('support_threads').update({status:'open',updated_at:new Date().toISOString()}).eq('id',t.data.id);res.json({message:'Reply sent.'});});
 app.get('/api/admin/support',authenticate,requireAdmin,async(req,res)=>{const q=await req.userSupabase.from('support_threads').select('id,user_id,subject,status,created_at,updated_at').order('updated_at',{ascending:false});if(q.error)return res.status(500).json({error:'Could not load Help Center requests. Run the migration.'});const ids=q.data.map(t=>t.id);let ms=[];if(ids.length){const m=await req.userSupabase.from('support_messages').select('id,thread_id,sender_id,sender_role,message,created_at').in('thread_id',ids).order('created_at');if(m.error)return res.status(500).json({error:'Unable to load messages.'});ms=m.data;}res.json({threads:q.data.map(t=>({...t,messages:ms.filter(m=>m.thread_id===t.id)}))});});
 app.post('/api/admin/support/:id/messages',authenticate,requireAdmin,async(req,res)=>{const message=String(req.body?.message||'').trim();if(!message||message.length>5000)return res.status(400).json({error:'Enter a reply up to 5000 characters.'});const t=await req.userSupabase.from('support_threads').select('id').eq('id',req.params.id).maybeSingle();if(t.error||!t.data)return res.status(404).json({error:'Support request not found.'});const m=await req.userSupabase.from('support_messages').insert({thread_id:t.data.id,sender_id:req.user.id,sender_role:'admin',message});if(m.error)return res.status(500).json({error:'Reply could not be sent.'});await req.userSupabase.from('support_threads').update({status:'answered',updated_at:new Date().toISOString()}).eq('id',t.data.id);res.json({message:'Reply sent to learner.'});});
+app.get('/api/admin/courses', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await req.userSupabase.from('courses').select('id,name').order('name');
+  if (error) return res.status(500).json({ error: 'Could not load the course list. Run the course access migration in Supabase.' });
+  return res.json({ courses: data || [] });
+});
 app.get('/api/admin/summary', authenticate, requireAdmin, async (req, res) => {
   const [profiles, materials, notifications] = await Promise.all([
     req.userSupabase.from('profiles').select('id', { count: 'exact', head: true }),
@@ -464,16 +487,20 @@ app.post('/api/admin/materials', authenticate, requireAdmin, upload.single('file
   const description = String(req.body.description || '').trim();
   const isPaid = String(req.body.is_paid || 'false') === 'true';
   const materialType = String(req.body.material_type || '');
+  const courseId = String(req.body.course_id || '').trim();
   if (!['notes', 'papers'].includes(materialType)) return res.status(400).json({ error: 'Choose whether this upload is Notes or Past Papers.' });
   if (!title) return res.status(400).json({ error: 'Material title is required.' });
+  if (!courseId) return res.status(400).json({ error: 'Choose the course this material belongs to.' });
+  const { data: targetCourse, error: targetCourseError } = await req.userSupabase.from('courses').select('id').eq('id', courseId).maybeSingle();
+  if (targetCourseError || !targetCourse) return res.status(400).json({ error: 'Choose a valid course for this upload.' });
   const safeName = req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
   const storagePath = req.user.id + '/' + Date.now() + '-' + safeName;
   const client = req.userSupabase;
   const { error: storageError } = await client.storage.from('materials').upload(storagePath, req.file.buffer, { contentType: req.file.mimetype, upsert: false });
   if (storageError) return res.status(400).json({ error: 'File upload failed: ' + storageError.message + '. Check the private materials bucket and Storage policies in supabase/schema.sql.' });
   const { data, error } = await client.from('materials').insert({
-    title, description: description || null, file_path: storagePath, is_paid: isPaid, material_type: materialType, uploaded_by: req.user.id
-  }).select('id,title,description,file_path,is_paid,material_type,created_at').single();
+    title, description: description || null, file_path: storagePath, is_paid: isPaid, material_type: materialType, course_id: courseId, uploaded_by: req.user.id
+  }).select('id,title,description,file_path,is_paid,material_type,course_id,created_at').single();
   if (error) {
     await client.storage.from('materials').remove([storagePath]);
     return res.status(400).json({ error: 'File uploaded but database record failed: ' + error.message });
