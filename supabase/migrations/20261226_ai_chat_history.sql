@@ -27,3 +27,6 @@ create policy "Users manage their own AI messages" on public.ai_messages
       where c.id = conversation_id and c.user_id = auth.uid()
     )
   );
+
+ grant select, insert, update, delete on public.ai_conversations to authenticated;
+grant select, insert, update, delete on public.ai_messages to authenticated;
