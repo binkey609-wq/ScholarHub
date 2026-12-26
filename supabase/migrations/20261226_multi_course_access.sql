@@ -24,7 +24,7 @@ update public.profiles p
 set course_id = c.id
 from public.courses c
 where p.course_id is null
-  and lower(trim(regexp_replace(coalesce(p.course_name, ''), '\\s+', ' ', 'g'))) = lower(c.name);
+  and lower(trim(regexp_replace(coalesce(p.course_name, ''), '[[:space:]]+', ' ', 'g'))) = lower(c.name);
 
 -- Existing ScholarHub resources were published for the original Education Science audience.
 update public.materials
