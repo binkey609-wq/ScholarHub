@@ -8,7 +8,7 @@ const toast = document.getElementById('toast');
 const sidebar = document.getElementById('sidebar');
 const pageTitle = document.getElementById('pageTitle');
 const appRoot = document.getElementById('app');
-const titles = {home:'Welcome back 👋',profile:'My Profile',year:'Year of Study',units:'My Units',combination:'Course Combination',packages:'Packages',referrals:'Refer a Friend',settings:'Settings',help:'Help Center'};
+const titles = {home:'Welcome back 👋',aiTutor:'ScholarHub AI Tutor',profile:'My Profile',year:'Year of Study',units:'My Units',combination:'Course Combination',packages:'Packages',referrals:'Refer a Friend',settings:'Settings',help:'Help Center'};
 let profile = null;
 const themeKey = 'scholarhub_theme';
 const compactKey = 'scholarhub_compact';
@@ -90,6 +90,41 @@ async function renderHome() {
     <div class="two-column portal-lower"><section class="panel"><div class="panel-heading"><div><p class="eyebrow">RECENTLY ADDED</p><h3>Learning resources</h3></div><button class="text-btn" data-section="units">Open library →</button></div><div class="material-list">${materials.length?materials.slice(0,4).map(materialCard).join(''):'<div class="portal-empty"><span>📂</span><strong>No resources published yet</strong><p>When your administrator adds lecture notes or revision files, they will appear here.</p></div>'}</div></section>
     <section class="panel portal-notice-panel"><div class="panel-heading"><div><p class="eyebrow">CAMPUS INFORMATION</p><h3>Announcements</h3></div><button class="text-btn" data-show-notifications>View notices →</button></div><div class="notification-preview"><p>Loading announcements…</p></div><div class="portal-notice-foot"><span class="status-dot"></span> Updates are provided by the ScholarHub administrator.</div></section></div>`);
 }
+
+let aiConversation = [];
+async function renderAiTutor() {
+  aiConversation = [];
+  shell(titles.aiTutor, `
+    <section class="ai-tutor-page">
+      <div class="ai-tutor-intro"><div class="ai-tutor-mark">✦</div><div><p class="eyebrow">YOUR LEARNING COMPANION</p><h2>What are you studying today?</h2><p>Ask a question, get a clear explanation, or practise a topic step by step.</p></div></div>
+      <div class="ai-chat-messages" id="aiChatMessages" aria-live="polite"><div class="ai-message ai-from-tutor"><strong>ScholarHub AI Tutor</strong><p>Hello! I'm here to help you understand your coursework. What would you like to learn today?</p></div></div>
+      <div class="ai-quick-prompts"><button type="button" data-ai-prompt="Explain a difficult concept step by step.">Explain a concept</button><button type="button" data-ai-prompt="Give me a practice quiz and mark my answers.">Practice quiz</button><button type="button" data-ai-prompt="Help me solve a Mathematics problem step by step.">Solve a problem</button><button type="button" data-ai-prompt="Show me how to make concise revision notes for a topic.">Revision notes</button></div>
+      <form id="aiTutorForm" class="ai-chat-form"><textarea id="aiTutorInput" name="message" rows="2" maxlength="4000" required placeholder="Ask your academic question…"></textarea><button class="primary-btn" type="submit" aria-label="Send question">Send ↑</button></form>
+      <p class="ai-privacy-note">AI can make mistakes. Check important academic information. Do not share passwords or private personal information.</p>
+    </section>`);
+  const box=document.getElementById('aiChatMessages'); if(box) box.scrollTop=box.scrollHeight;
+}
+function addAiMessage(role, text) {
+  const box=document.getElementById('aiChatMessages'); if(!box)return;
+  const item=document.createElement('article');item.className='ai-message '+(role==='model'?'ai-from-tutor':'ai-from-student');
+  const heading=document.createElement('strong');heading.textContent=role==='model'?'ScholarHub AI Tutor':'You';
+  const body=document.createElement('p');body.textContent=text;
+  item.append(heading,body);box.appendChild(item);box.scrollTop=box.scrollHeight;
+}
+async function sendAiMessage(raw) {
+  const message=String(raw||'').trim();if(!message)return;
+  const input=document.getElementById('aiTutorInput');const send=document.querySelector('#aiTutorForm button[type="submit"]');
+  if(input)input.value='';if(send){send.disabled=true;send.textContent='Thinking…';}
+  addAiMessage('user',message);
+  const history=aiConversation.slice(-10);
+  try{
+    const result=await api('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history})});
+    aiConversation.push({role:'user',text:message},{role:'model',text:result.answer});
+    addAiMessage('model',result.answer);
+  }catch(error){addAiMessage('model',error.message||'I could not answer just now. Please try again.');}
+  finally{if(send){send.disabled=false;send.textContent='Send ↑';}if(input)input.focus();}
+}
+
 async function renderNotifications() {
   try {
     const result = await api('/api/notifications');
@@ -128,6 +163,7 @@ async function renderSection(section) {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.section === section));
   // Render immediate feedback before any network request or database lookup.
   shell(titles[section] || 'ScholarHub', '<section class="panel navigation-loading" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>Loading your '+esc(titles[section] || 'page')+'…</strong><p>Just a moment.</p></section>');
+  if (section === 'aiTutor') return renderAiTutor();
   if (section === 'home') return renderHome();
   if (section === 'help') return renderHelpCenter();
   if (section === 'profile') {
@@ -343,6 +379,9 @@ appRoot.addEventListener('click', async event => {
   }
 });
 document.getElementById('notificationBtn')?.addEventListener('click',()=>renderNotifications());
+document.getElementById('aiTutorBtn')?.addEventListener('click',()=>renderSection('aiTutor'));
+appRoot.addEventListener('submit',event=>{if(event.target.id!=='aiTutorForm')return;event.preventDefault();sendAiMessage(event.target.elements.message.value);});
+appRoot.addEventListener('click',event=>{const prompt=event.target.closest('[data-ai-prompt]');if(prompt)sendAiMessage(prompt.dataset.aiPrompt);});
 document.getElementById('menuBtn')?.addEventListener('click',()=>sidebar?.classList.toggle('open'));
 document.getElementById('logoutBtn')?.addEventListener('click',logout);
 init();
