@@ -24,7 +24,15 @@ update public.profiles p
 set course_id = c.id
 from public.courses c
 where p.course_id is null
-  and lower(trim(regexp_replace(coalesce(p.course_name, ''), '[[:space:]]+', ' ', 'g'))) = lower(c.name);
+  and lower(c.name) = lower(
+    case lower(trim(regexp_replace(coalesce(p.course_name, ''), '[[:space:]]+', ' ', 'g')))
+      when 'education science' then 'Bachelor of Education Science'
+      when 'education arts' then 'Bachelor of Education Arts'
+      when 'computer science' then 'Bachelor of Computer Science'
+      when 'literature' then 'Bachelor of Arts in Literature'
+      else trim(regexp_replace(coalesce(p.course_name, ''), '[[:space:]]+', ' ', 'g'))
+    end
+  );
 
 -- Existing ScholarHub resources were published for the original Education Science audience.
 update public.materials
