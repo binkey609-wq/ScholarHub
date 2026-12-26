@@ -304,7 +304,7 @@ app.post('/api/course-combinations/select', authenticate, async (req, res) => {
 });
 app.get('/api/materials', authenticate, async (req, res) => {
   const isAdmin = String(req.user.email || '').toLowerCase() === ADMIN_EMAIL;
-  let query = req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,material_type,course_id,created_at').order('created_at', { ascending: false }).limit(200);
+  let query = req.userSupabase.from('materials').select('id,title,description,unit_id,file_path,is_paid,material_type,course_id,created_at,course:courses(name)').order('created_at', { ascending: false }).limit(200);
   if (!isAdmin) {
     const { data: studentProfile, error: profileError } = await req.userSupabase.from('profiles').select('course_id').eq('id', req.user.id).maybeSingle();
     if (profileError) return res.status(500).json({ error: 'Could not verify your registered course.' });
