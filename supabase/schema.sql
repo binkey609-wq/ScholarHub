@@ -57,6 +57,7 @@ create table if not exists public.materials (
   uploaded_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
+alter table public.materials add column if not exists course_id uuid references public.courses(id) on delete cascade;
 create table if not exists public.packages (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
