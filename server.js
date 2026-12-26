@@ -87,16 +87,25 @@ app.post('/api/ai/chat', authenticate, async (req, res) => {
   const systemText = 'You are ScholarHub AI Tutor, a friendly and accurate academic learning assistant for tertiary students. Explain concepts clearly and step by step. For calculations, show the method, formulas, substitutions and final answer. Help with Mathematics, Physics, Chemistry, Biology, Education and other academic subjects. Encourage understanding rather than merely giving answers. If a question is ambiguous, ask a concise clarifying question. Never invent references, facts or exam-board requirements; say when uncertain. Use readable headings and numbered steps where helpful. Keep answers focused and suitable for students. Do not request passwords, account credentials or sensitive personal information.';
   try {
     const model = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
-    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: systemText }] },
-        contents,
-        generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
-      }),
-      signal: AbortSignal.timeout(45000)
+    const requestBody = JSON.stringify({
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents,
+      generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
     });
+    let response;
+    // Gemini can return 503 during temporary capacity spikes. Retry transient
+    // provider errors twice with a short exponential backoff.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: requestBody,
+        signal: AbortSignal.timeout(45000)
+      });
+      if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
+      console.warn('ScholarHub AI temporary provider error:', response.status, '- retrying attempt', attempt + 2);
+      await new Promise(resolve => setTimeout(resolve, 1000 * (2 ** attempt)));
+    }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       console.error('ScholarHub AI provider error:', response.status, payload?.error?.message || 'Unknown provider error');
