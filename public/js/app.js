@@ -330,6 +330,23 @@ async function showMaterialViewer(material) {
   overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>'+(isDocx?'Word document · in-app preview':isDoc?'Word document':isPpt?'Presentation preview':'Preview your learning material')+'</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url||'#')+'" target="_blank" rel="noopener">⬇ Download file</a><span class="material-viewer-expiry">Secure access · Your account is protected</span></div><div class="material-preview"><div class="material-preview-loading" role="status">Preparing your document preview…</div></div></section>';
   document.body.appendChild(overlay);
   let previewObjectUrl=null;const close=()=>{overlay.querySelectorAll('iframe').forEach(frame=>frame.src='about:blank');if(previewObjectUrl)URL.revokeObjectURL(previewObjectUrl);overlay.remove();};
+  const downloadLink=overlay.querySelector('.material-download-link');
+  downloadLink?.addEventListener('click',async event=>{
+    event.preventDefault();
+    const originalLabel=downloadLink.textContent;
+    downloadLink.textContent='Preparing branded download…';
+    downloadLink.setAttribute('aria-disabled','true');
+    try{
+      let response=await fetch('/api/materials/'+encodeURIComponent(material.id)+'/download',{headers:{Authorization:'Bearer '+session.access_token}});
+      if(response.status===401){await api('/api/profile');response=await fetch('/api/materials/'+encodeURIComponent(material.id)+'/download',{headers:{Authorization:'Bearer '+session.access_token}});}
+      if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Could not prepare this download.');}
+      const blob=await response.blob();
+      const objectUrl=URL.createObjectURL(blob);
+      const anchor=document.createElement('a');anchor.href=objectUrl;anchor.download=material.file_name||'ScholarHub-resource';document.body.appendChild(anchor);anchor.click();anchor.remove();
+      setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    }catch(error){alert(error.message||'Download failed.');}
+    finally{downloadLink.textContent=originalLabel;downloadLink.removeAttribute('aria-disabled');}
+  });
   overlay.querySelector('.material-viewer-close')?.addEventListener('click',close);
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   const escViewer=e=>{if(e.key==='Escape'&&document.getElementById('materialViewer')){close();document.removeEventListener('keydown',escViewer);}};
