@@ -21,6 +21,7 @@ async function sendPushToAll(client, payload) {
 const app = express();
 const PORT = process.env.PORT || 3000;
 const ADMIN_EMAIL = 'ebeitimothy19@gmail.com';
+const AVAILABLE_COURSES = ['Bachelor of Education Science','Bachelor of Education Arts','Bachelor of Computer Science','Bachelor of Arts in Literature','Bachelor of Arts','Bachelor of Commerce','Bachelor of Science','Bachelor of Business Information Technology','Diploma in Information Technology'];
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY;
 const supabase = supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
@@ -174,12 +175,12 @@ app.post('/api/auth/signup', requireSupabase, async (req, res) => {
   const { fullName, email, password, yearOfStudy, course, referralCode } = req.body || {};
   if (!fullName || !email || !password || !yearOfStudy || !course) return res.status(400).json({ error: 'Please complete all required fields.' });
   if (String(password).length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
-  const { data: selectedCourse, error: courseError } = await supabase.from('courses').select('id,name').eq('name', String(course).trim()).maybeSingle();
-  if (courseError || !selectedCourse) return res.status(400).json({ error: 'Choose a valid course from the course list.' });
+  const selectedCourseName = AVAILABLE_COURSES.find(name => name.toLowerCase() === String(course).trim().toLowerCase());
+  if (!selectedCourseName) return res.status(400).json({ error: 'Choose a valid course from the course list.' });
   const normalizedEmail = String(email).trim().toLowerCase();
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail, password: String(password),
-    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: selectedCourse.name, course_id: selectedCourse.id, referral_code: String(referralCode || '').trim().toUpperCase() } }
+    options: { emailRedirectTo: String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '') + '/login', data: { full_name: String(fullName).trim(), year_of_study: String(yearOfStudy), course: selectedCourseName, referral_code: String(referralCode || '').trim().toUpperCase() } }
   });
   if (error) return res.status(400).json({ error: error.message });
   if (!data.session) return res.status(200).json({ message: 'Account created. Check your email to confirm your account, then log in.' });
@@ -357,7 +358,7 @@ app.get('/api/materials/:id/open', authenticate, async (req, res) => {
 app.get('/api/materials/:id/content', authenticate, async (req, res) => {
   const { data: material, error } = await req.userSupabase
     .from('materials')
-    .select('id,title,file_path,is_paid')
+    .select('id,title,file_path,is_paid,course_id')
     .eq('id', req.params.id)
     .maybeSingle();
   if (error) return res.status(500).json({ error: 'Could not find this material. Please try again.' });
