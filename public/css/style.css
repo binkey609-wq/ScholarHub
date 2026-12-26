@@ -394,3 +394,16 @@ body.dark-mode .material-viewer{background:var(--surface);color:var(--text)}body
 body.dark-mode .ai-tutor-intro{background:linear-gradient(120deg,#182747,#172033);border-color:#293b5f}
 body.dark-mode .ai-from-tutor{background:#202d48;color:#edf2ff}
 @media(max-width:600px){.top-actions{gap:9px}.ai-tutor-intro{padding:17px;gap:12px}.ai-tutor-mark{width:45px;height:45px;flex-basis:45px;font-size:25px}.ai-tutor-intro h2{font-size:17px}.ai-chat-messages{min-height:250px;max-height:48vh;padding:12px}.ai-message{max-width:94%}.ai-chat-form .primary-btn{padding:10px 12px}}
+
+/* Readable Markdown formatting for AI Tutor replies */
+.ai-message-content{font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.ai-message-content p{margin:0 0 10px;font-size:inherit;line-height:inherit}
+.ai-message-content p:last-child{margin-bottom:0}
+.ai-message-content h1,.ai-message-content h2,.ai-message-content h3,.ai-message-content h4{font-size:14px;line-height:1.4;margin:13px 0 6px;font-weight:800}
+.ai-message-content ul,.ai-message-content ol{margin:7px 0 11px;padding-left:22px}
+.ai-message-content li{padding:2px 0;line-height:1.6}
+.ai-message-content strong{font-weight:800}
+.ai-message-content code{padding:2px 5px;border-radius:5px;background:rgba(100,116,139,.13);font-family:ui-monospace,monospace}
+.ai-message-content .ai-inline-math{font-family:Georgia,serif;font-style:italic;overflow-wrap:anywhere}
+.ai-math-block{margin:10px 0;padding:11px 12px;border:1px solid rgba(100,116,139,.2);border-radius:9px;background:rgba(100,116,139,.08);font-family:Georgia,'Times New Roman',serif;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}
+.ai-from-student .ai-message-content{white-space:pre-wrap}
