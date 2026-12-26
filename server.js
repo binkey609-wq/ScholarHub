@@ -67,6 +67,37 @@ app.get('/dashboard', (_req, res) => res.sendFile(path.join(__dirname, 'views', 
 app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, 'views', 'admin-dashboard.html')));
 app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'ScholarHub' }));
 
+// Persisted ScholarHub AI Tutor conversations. RLS ensures each student sees only their own records.
+app.get('/api/ai/conversations', authenticate, async (req, res) => {
+  const { data, error } = await req.userSupabase.from('ai_conversations').select('id,title,created_at,updated_at').eq('user_id', req.user.id).order('updated_at', { ascending: false }).limit(50);
+  if (error) return res.status(500).json({ error: 'Could not load chat history. Run the AI chat history migration in Supabase.' });
+  res.json({ conversations: data || [] });
+});
+app.post('/api/ai/conversations', authenticate, async (req, res) => {
+  const title = String(req.body?.title || 'New study chat').trim().slice(0, 120) || 'New study chat';
+  const { data, error } = await req.userSupabase.from('ai_conversations').insert({ user_id: req.user.id, title }).select('id,title,created_at,updated_at').single();
+  if (error) return res.status(500).json({ error: 'Could not create a saved chat. Run the AI chat history migration in Supabase.' });
+  res.status(201).json({ conversation: data });
+});
+app.get('/api/ai/conversations/:id/messages', authenticate, async (req, res) => {
+  const { data: conversation, error: conversationError } = await req.userSupabase.from('ai_conversations').select('id').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (conversationError || !conversation) return res.status(404).json({ error: 'Chat not found.' });
+  const { data, error } = await req.userSupabase.from('ai_messages').select('id,role,content,created_at').eq('conversation_id', req.params.id).order('created_at', { ascending: true });
+  if (error) return res.status(500).json({ error: 'Could not load this chat.' });
+  res.json({ messages: data || [] });
+});
+app.post('/api/ai/conversations/:id/messages', authenticate, async (req, res) => {
+  const role = req.body?.role === 'model' ? 'model' : 'user';
+  const content = String(req.body?.content || '').trim();
+  if (!content || content.length > 12000) return res.status(400).json({ error: 'Message is empty or too long.' });
+  const { data: conversation, error: conversationError } = await req.userSupabase.from('ai_conversations').select('id').eq('id', req.params.id).eq('user_id', req.user.id).maybeSingle();
+  if (conversationError || !conversation) return res.status(404).json({ error: 'Chat not found.' });
+  const { data, error } = await req.userSupabase.from('ai_messages').insert({ conversation_id: conversation.id, user_id: req.user.id, role, content }).select('id,role,content,created_at').single();
+  if (error) return res.status(500).json({ error: 'Could not save this message.' });
+  await req.userSupabase.from('ai_conversations').update({ updated_at: new Date().toISOString() }).eq('id', conversation.id);
+  res.status(201).json({ message: data });
+});
+
 // ScholarHub AI Tutor — Gemini key stays on the server and is never sent to browsers.
 const aiRequestTimes = new Map();
 app.post('/api/ai/chat', authenticate, async (req, res) => {
