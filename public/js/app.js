@@ -203,7 +203,7 @@ async function showMaterialViewer(material) {
   const overlay=document.createElement('div');overlay.id='materialViewer';overlay.className='material-viewer-overlay';
   overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>'+(isDocx?'Word document · in-app preview':isDoc?'Word document':isPpt?'Presentation preview':'Preview your learning material')+'</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url||'#')+'" target="_blank" rel="noopener">⬇ Download file</a><span class="material-viewer-expiry">Secure access · Your account is protected</span></div><div class="material-preview"><div class="material-preview-loading" role="status">Preparing your document preview…</div></div></section>';
   document.body.appendChild(overlay);
-  const close=()=>{overlay.querySelectorAll('iframe').forEach(frame=>frame.src='about:blank');overlay.remove();};
+  let previewObjectUrl=null;const close=()=>{overlay.querySelectorAll('iframe').forEach(frame=>frame.src='about:blank');if(previewObjectUrl)URL.revokeObjectURL(previewObjectUrl);overlay.remove();};
   overlay.querySelector('.material-viewer-close')?.addEventListener('click',close);
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
   const escViewer=e=>{if(e.key==='Escape'&&document.getElementById('materialViewer')){close();document.removeEventListener('keydown',escViewer);}};
@@ -221,10 +221,9 @@ async function showMaterialViewer(material) {
       preview.querySelector('.docx-preview-content').innerHTML=window.DOMPurify.sanitize(result.value,{USE_PROFILES:{html:true}});
       if(!result.value.trim())showError('This Word file contains no readable text.');
     }else if(isImage||isPdf){
-      const blob=await fetchMaterialContent(material.id);const objectUrl=URL.createObjectURL(blob);
+      const blob=await fetchMaterialContent(material.id);const objectUrl=URL.createObjectURL(blob);previewObjectUrl=objectUrl;
       if(isImage){preview.innerHTML='<img class="material-image-preview" alt="'+title+'" src="'+objectUrl+'">';}
       else{preview.innerHTML='<iframe title="PDF document preview" src="'+objectUrl+'#toolbar=1&view=FitH" allow="fullscreen"></iframe>';}
-      overlay.addEventListener('remove',()=>URL.revokeObjectURL(objectUrl),{once:true});
     }else if(officePreview){
       preview.innerHTML='<iframe title="Presentation preview" src="'+esc(officePreview)+'" allow="fullscreen"></iframe>';
     }else if(isDoc){
@@ -313,7 +312,7 @@ appRoot.addEventListener('click', async event => {
   openButton.textContent = 'Loading…';
   try {
     const result = await api('/api/materials/' + encodeURIComponent(openButton.dataset.openMaterial) + '/open');
-    showMaterialViewer(result);
+    showMaterialViewer({...result,id:openButton.dataset.openMaterial});
   } catch (error) {
     showToast(error.message || 'We could not open this material. Please try again.');
   } finally {
