@@ -86,44 +86,48 @@ app.post('/api/ai/chat', authenticate, async (req, res) => {
   contents.push({ role: 'user', parts: [{ text: message }] });
   const systemText = 'You are ScholarHub AI Tutor, a friendly and accurate academic learning assistant for tertiary students. Explain concepts clearly and step by step. For calculations, show the method, formulas, substitutions and final answer. Help with Mathematics, Physics, Chemistry, Biology, Education and other academic subjects. Encourage understanding rather than merely giving answers. If a question is ambiguous, ask a concise clarifying question. Never invent references, facts or exam-board requirements; say when uncertain. Use readable headings and numbered steps where helpful. Keep answers focused and suitable for students. Do not request passwords, account credentials or sensitive personal information.';
   try {
-    const model = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+    const model = String(process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
     const requestBody = JSON.stringify({
       systemInstruction: { parts: [{ text: systemText }] },
-      contents,
-      generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
+      contents: contents.slice(-7),
+      generationConfig: { temperature: 0.45, maxOutputTokens: 900 }
     });
-    async function requestGemini(modelName, attempts) {
-      let result;
-      for (let attempt = 0; attempt < attempts; attempt++) {
-        result = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+    async function requestGemini(modelName) {
+      try {
+        const result = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent?key=' + encodeURIComponent(apiKey), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: requestBody,
-          signal: AbortSignal.timeout(45000)
+          signal: AbortSignal.timeout(12000)
         });
-        if (![500, 502, 503, 504].includes(result.status) || attempt === attempts - 1) break;
-        console.warn('ScholarHub AI temporary provider error:', result.status, '- retrying', modelName, 'attempt', attempt + 2);
-        await new Promise(resolve => setTimeout(resolve, 1000 * (2 ** attempt)));
+        return { response: result, timedOut: false };
+      } catch (error) {
+        if (error.name === 'AbortError' || error.name === 'TimeoutError') return { response: null, timedOut: true };
+        throw error;
       }
-      return result;
     }
-    let response = await requestGemini(model, 3);
+    // Use the faster, lower-cost Flash-Lite model first. If it is overloaded
+    // or times out, make one bounded attempt with the full Flash model.
+    let result = await requestGemini(model);
     let usedModel = model;
-    // If the primary Flash model remains overloaded, try Google's smaller
-    // Flash-Lite model once with a short retry instead of failing the student.
-    if (response.status === 503 && model !== 'gemini-3.5-flash-lite') {
-      console.warn('ScholarHub AI primary model remained overloaded; trying gemini-3.5-flash-lite.');
-      response = await requestGemini('gemini-3.5-flash-lite', 2);
-      usedModel = 'gemini-3.5-flash-lite';
+    if ((result.timedOut || result.response?.status === 503 || result.response?.status === 502 || result.response?.status === 504) && model !== 'gemini-3.8-flash') {
+      console.warn('ScholarHub AI primary model unavailable; trying gemini-3.8-flash fallback.');
+      result = await requestGemini('gemini-3.8-flash');
+      usedModel = 'gemini-3.8-flash';
     }
+    if (result.timedOut || !result.response) {
+      console.error('ScholarHub AI provider timed out for primary/fallback model.');
+      return res.status(504).json({ error: 'Google AI is taking too long to respond. Please try again in a minute.' });
+    }
+    const response = result.response;
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
       console.error('ScholarHub AI provider error:', response.status, payload?.error?.message || 'Unknown provider error');
       if (response.status === 429) return res.status(429).json({ error: 'The AI service is busy or its current free quota has been reached. Please try again later.' });
       if (response.status === 401 || response.status === 403) return res.status(502).json({ error: 'Google rejected the AI API key or this API is not enabled for the key. Check that GEMINI_API_KEY in Render is the complete, active Google AI Studio key and that it has no website/referrer restriction.' });
       if (response.status === 400) return res.status(502).json({ error: 'Google rejected the AI request. Check the AI model setting and request configuration in Render.' });
-      if (response.status === 404) return res.status(502).json({ error: 'The configured Gemini model was not found. Remove GEMINI_MODEL from Render to use the supported default gemini-3.8-flash.' });
-      return res.status(502).json({ error: 'Google AI returned a temporary server error (HTTP ' + response.status + '). Please try again shortly.' });
+      if (response.status === 404) return res.status(502).json({ error: 'The configured Gemini model was not found. Remove GEMINI_MODEL from Render to use the supported default gemini-3.5-flash-lite.' });
+      return res.status(502).json({ error: 'Google AI is temporarily unavailable (HTTP ' + response.status + '). Please try again shortly.' });
     }
     const answer = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
     if (!answer) return res.status(502).json({ error: 'The AI service returned an empty answer. Please try again.' });
