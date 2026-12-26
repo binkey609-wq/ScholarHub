@@ -183,7 +183,7 @@ drop policy if exists "Admin manages combination units" on public.combination_un
 create policy "Admin manages combination units" on public.combination_units for all to authenticated using (public.is_scholarhub_admin()) with check (public.is_scholarhub_admin());
 
 drop policy if exists "Authenticated read materials" on public.materials;
-create policy "Authenticated read materials" on public.materials for select to authenticated using (true);
+create policy "Authenticated read materials" on public.materials for select to authenticated using (public.is_scholarhub_admin() or course_id = (select p.course_id from public.profiles p where p.id = auth.uid()));
 drop policy if exists "Admin manages materials" on public.materials;
 create policy "Admin manages materials" on public.materials for all to authenticated using (public.is_scholarhub_admin()) with check (public.is_scholarhub_admin());
 
