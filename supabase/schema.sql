@@ -42,6 +42,7 @@ create table if not exists public.profiles (
   updated_at timestamptz not null default now()
 );
 alter table public.profiles add column if not exists course_name text;
+alter table public.profiles add column if not exists course_id uuid references public.courses(id);
 alter table public.profiles add column if not exists updated_at timestamptz not null default now();
 
 create table if not exists public.materials (
@@ -52,6 +53,7 @@ create table if not exists public.materials (
   file_path text not null,
   is_paid boolean not null default false,
   material_type text not null default 'notes' check (material_type in ('notes','papers')),
+  course_id uuid references public.courses(id) on delete cascade,
   uploaded_by uuid references auth.users(id) on delete set null,
   created_at timestamptz not null default now()
 );
