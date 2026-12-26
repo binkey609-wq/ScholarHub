@@ -172,31 +172,71 @@ async function renderSection(section) {
     })();
   }
 }
-function showMaterialViewer(material) {
-  const existing=document.getElementById('materialViewer');
-  existing?.remove();
+function loadPreviewLibrary(src, globalName) {
+  if (window[globalName]) return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const existing=document.querySelector('script[data-preview-library="'+globalName+'"]');
+    if(existing){existing.addEventListener('load',resolve,{once:true});existing.addEventListener('error',reject,{once:true});return;}
+    const script=document.createElement('script');script.src=src;script.async=true;script.dataset.previewLibrary=globalName;
+    script.onload=resolve;script.onerror=()=>reject(new Error('The document preview tool could not be loaded. Check your internet connection and try again.'));
+    document.head.appendChild(script);
+  });
+}
+async function fetchMaterialContent(materialId) {
+  let response=await fetch('/api/materials/'+encodeURIComponent(materialId)+'/content',{headers:{Authorization:'Bearer '+session.access_token}});
+  if(response.status===401){await api('/api/profile');response=await fetch('/api/materials/'+encodeURIComponent(materialId)+'/content',{headers:{Authorization:'Bearer '+session.access_token}});}
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(data.error||'Could not open this material.');}
+  return response.blob();
+}
+async function showMaterialViewer(material) {
+  const existing=document.getElementById('materialViewer');existing?.remove();
   const title=esc(material.title||'Academic material');
   const mime=String(material.mime_type||'').toLowerCase();
   const fileName=String(material.file_name||'').toLowerCase();
-  const isImage=mime.startsWith('image/');
-  const isPdf=mime==='application/pdf'||fileName.endsWith('.pdf');
-  const isWord=/wordprocessingml|msword/.test(mime)||/\.(doc|docx)$/.test(fileName);
-  const isPowerPoint=/presentationml|powerpoint/.test(mime)||/\.(ppt|pptx)$/.test(fileName);
-  const officePreview=(isWord||isPowerPoint)&&material.url
-    ? 'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(material.url)
-    : '';
-  const previewUrl=isImage||isPdf?material.url:officePreview;
-  const previewable=Boolean(previewUrl);
-  const overlay=document.createElement('div');
-  overlay.id='materialViewer';
-  overlay.className='material-viewer-overlay';
-  overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>'+(isWord?'Word document preview':isPowerPoint?'PowerPoint presentation preview':'Preview and download your learning material')+'</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url)+'" download="'+esc(material.file_name||'academic-material')+'">⬇ Download file</a><a class="outline-btn material-open-new" href="'+esc(material.download_url||material.url)+'" target="_blank" rel="noopener">Open / save file ↗</a><span class="material-viewer-expiry">Secure link expires in 5 minutes</span></div><div class="material-preview">'+(previewable?'<iframe title="Document preview" src="'+esc(previewUrl)+'" loading="lazy" allow="fullscreen"></iframe>':'<div class="material-preview-fallback"><span>📄</span><strong>Preview is not available for this file type.</strong><p>Download the file and open it using a compatible app on your phone.</p></div>')+'</div></section>';
+  const extension=(fileName.split('.').pop()||'').toLowerCase();
+  const isImage=mime.startsWith('image/')||['jpg','jpeg','png','webp'].includes(extension);
+  const isPdf=mime==='application/pdf'||extension==='pdf';
+  const isDocx=extension==='docx'||mime.includes('wordprocessingml');
+  const isDoc=extension==='doc'||mime==='application/msword';
+  const isPpt=['ppt','pptx'].includes(extension)||mime.includes('powerpoint')||mime.includes('presentationml');
+  const officePreview=isPpt&&material.url?'https://view.officeapps.live.com/op/embed.aspx?src='+encodeURIComponent(material.url):'';
+  const overlay=document.createElement('div');overlay.id='materialViewer';overlay.className='material-viewer-overlay';
+  overlay.innerHTML='<section class="material-viewer" role="dialog" aria-modal="true" aria-label="Material viewer"><header class="material-viewer-header"><div><span class="eyebrow">SCHOLARHUB RESOURCE</span><h2>'+title+'</h2><small>'+(isDocx?'Word document · in-app preview':isDoc?'Word document':isPpt?'Presentation preview':'Preview your learning material')+'</small></div><button type="button" class="material-viewer-close" aria-label="Close viewer">×</button></header><div class="material-viewer-actions"><a class="primary-btn material-download-link" href="'+esc(material.download_url||'#')+'" target="_blank" rel="noopener">⬇ Download file</a><span class="material-viewer-expiry">Secure access · Your account is protected</span></div><div class="material-preview"><div class="material-preview-loading" role="status">Preparing your document preview…</div></div></section>';
   document.body.appendChild(overlay);
-  const close=()=>overlay.remove();
+  const close=()=>{overlay.querySelectorAll('iframe').forEach(frame=>frame.src='about:blank');overlay.remove();};
   overlay.querySelector('.material-viewer-close')?.addEventListener('click',close);
   overlay.addEventListener('click',e=>{if(e.target===overlay)close();});
-  document.addEventListener('keydown',function escViewer(e){if(e.key==='Escape'&&document.getElementById('materialViewer')){close();document.removeEventListener('keydown',escViewer);}});
+  const escViewer=e=>{if(e.key==='Escape'&&document.getElementById('materialViewer')){close();document.removeEventListener('keydown',escViewer);}};
+  document.addEventListener('keydown',escViewer);
+  const preview=overlay.querySelector('.material-preview');
+  const showError=message=>{preview.innerHTML='<div class="material-preview-fallback"><span>📄</span><strong>We could not display this document.</strong><p>'+esc(message)+'</p><p>Use the Download file button above to open it on your device.</p></div>';};
+  try{
+    if(isDocx){
+      const blob=await fetchMaterialContent(material.id);
+      const arrayBuffer=await blob.arrayBuffer();
+      await loadPreviewLibrary('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js','mammoth');
+      await loadPreviewLibrary('https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.2.6/purify.min.js','DOMPurify');
+      const result=await window.mammoth.convertToHtml({arrayBuffer});
+      preview.innerHTML='<article class="docx-preview-content"></article>';
+      preview.querySelector('.docx-preview-content').innerHTML=window.DOMPurify.sanitize(result.value,{USE_PROFILES:{html:true}});
+      if(!result.value.trim())showError('This Word file contains no readable text.');
+    }else if(isImage||isPdf){
+      const blob=await fetchMaterialContent(material.id);const objectUrl=URL.createObjectURL(blob);
+      if(isImage){preview.innerHTML='<img class="material-image-preview" alt="'+title+'" src="'+objectUrl+'">';}
+      else{preview.innerHTML='<iframe title="PDF document preview" src="'+objectUrl+'#toolbar=1&view=FitH" allow="fullscreen"></iframe>';}
+      overlay.addEventListener('remove',()=>URL.revokeObjectURL(objectUrl),{once:true});
+    }else if(officePreview){
+      preview.innerHTML='<iframe title="Presentation preview" src="'+esc(officePreview)+'" allow="fullscreen"></iframe>';
+    }else if(isDoc){
+      showError('This older .doc format cannot be displayed in the browser yet. Download it to view it with a document app.');
+    }else{
+      const blob=await fetchMaterialContent(material.id);
+      if(extension==='txt'){const text=await blob.text();preview.innerHTML='<pre class="text-material-preview"></pre>';preview.querySelector('pre').textContent=text;}
+      else showError('This file type does not have an in-app viewer yet.');
+    }
+  }catch(error){showError(error.message||'Please check your connection and try again.');}
 }
+
 async function logout() {
   try { await fetch('/api/auth/logout',{method:'POST'}); } catch {}
   localStorage.removeItem(sessionKey); localStorage.removeItem(userKey); window.location.replace('/login');
