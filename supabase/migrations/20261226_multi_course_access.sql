@@ -70,3 +70,13 @@ $$;
 
 -- Preserve the original library contents while requiring a course on new uploads.
 alter table public.materials alter column course_id set not null;
+
+
+-- Enforce course isolation at the database layer as well as in the API.
+drop policy if exists "Authenticated read materials" on public.materials;
+create policy "Authenticated read materials" on public.materials
+for select to authenticated
+using (
+  public.is_scholarhub_admin()
+  or course_id = (select p.course_id from public.profiles p where p.id = auth.uid())
+);
