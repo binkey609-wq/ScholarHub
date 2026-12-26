@@ -236,6 +236,44 @@ app.get('/api/materials/:id/open', authenticate, async (req, res) => {
   return res.json({ url: preview.signedUrl, download_url: download.signedUrl, title: material.title, file_name: fileName, mime_type: mimeTypes[extension] || 'application/octet-stream' });
 });
 
+// Stream a material through the authenticated app so mobile browsers can preview it without exposing public storage.
+app.get('/api/materials/:id/content', authenticate, async (req, res) => {
+  const { data: material, error } = await req.userSupabase
+    .from('materials')
+    .select('id,title,file_path,is_paid')
+    .eq('id', req.params.id)
+    .maybeSingle();
+  if (error) return res.status(500).json({ error: 'Could not find this material. Please try again.' });
+  if (!material) return res.status(404).json({ error: 'This material is no longer available.' });
+
+  if (material.is_paid) {
+    const { data: subscription, error: subscriptionError } = await req.userSupabase
+      .from('subscriptions')
+      .select('id')
+      .eq('user_id', req.user.id)
+      .eq('status', 'active')
+      .gt('expiry_date', new Date().toISOString())
+      .limit(1)
+      .maybeSingle();
+    if (subscriptionError) return res.status(500).json({ error: 'Could not verify your subscription.' });
+    if (!subscription) return res.status(403).json({ error: 'This is premium material. Please activate a package to open it.' });
+  }
+
+  const rawName = String(material.file_path || '').split('/').pop() || 'academic-material';
+  const extension = rawName.includes('.') ? rawName.split('.').pop().toLowerCase() : '';
+  const mimeTypes = { pdf:'application/pdf', doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt:'text/plain; charset=utf-8', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png', webp:'image/webp' };
+  const { data: file, error: fileError } = await req.userSupabase.storage.from('materials').download(material.file_path);
+  if (fileError || !file) return res.status(500).json({ error: 'Could not load this material. Please try again.' });
+
+  const safeTitle = String(material.title || 'academic-material').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'academic-material';
+  const fileName = safeTitle + (extension ? '.' + extension : '');
+  res.setHeader('Content-Type', mimeTypes[extension] || 'application/octet-stream');
+  res.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(fileName));
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(Buffer.from(await file.arrayBuffer()));
+});
+
 app.get('/api/referrals', authenticate, async (req, res) => {
   const referralCode = 'SH' + String(req.user.id).replace(/-/g, '').slice(0, 10).toUpperCase();
   const baseUrl = String(process.env.APP_URL || 'https://scholarhub-kofc.onrender.com').replace(/\/$/, '');
