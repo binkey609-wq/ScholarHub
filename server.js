@@ -67,6 +67,53 @@ app.get('/dashboard', (_req, res) => res.sendFile(path.join(__dirname, 'views', 
 app.get('/admin', (_req, res) => res.sendFile(path.join(__dirname, 'views', 'admin-dashboard.html')));
 app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'ScholarHub' }));
 
+// ScholarHub AI Tutor — Gemini key stays on the server and is never sent to browsers.
+const aiRequestTimes = new Map();
+app.post('/api/ai/chat', authenticate, async (req, res) => {
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return res.status(503).json({ error: 'The AI Tutor is not connected yet. The administrator needs to add GEMINI_API_KEY in Render.' });
+  const message = String(req.body?.message || '').trim();
+  if (!message || message.length > 4000) return res.status(400).json({ error: 'Enter a question up to 4,000 characters.' });
+  const now = Date.now();
+  const recent = (aiRequestTimes.get(req.user.id) || []).filter(time => now - time < 10 * 60 * 1000);
+  if (recent.length >= 12) return res.status(429).json({ error: 'You have reached the short-term AI limit. Please wait a few minutes and try again.' });
+  recent.push(now); aiRequestTimes.set(req.user.id, recent);
+  const history = Array.isArray(req.body?.history) ? req.body.history.slice(-10) : [];
+  const contents = history.map(item => ({
+    role: item?.role === 'model' ? 'model' : 'user',
+    parts: [{ text: String(item?.text || '').slice(0, 4000) }]
+  })).filter(item => item.parts[0].text);
+  contents.push({ role: 'user', parts: [{ text: message }] });
+  const systemText = 'You are ScholarHub AI Tutor, a friendly and accurate academic learning assistant for tertiary students. Explain concepts clearly and step by step. For calculations, show the method, formulas, substitutions and final answer. Help with Mathematics, Physics, Chemistry, Biology, Education and other academic subjects. Encourage understanding rather than merely giving answers. If a question is ambiguous, ask a concise clarifying question. Never invent references, facts or exam-board requirements; say when uncertain. Use readable headings and numbered steps where helpful. Keep answers focused and suitable for students. Do not request passwords, account credentials or sensitive personal information.';
+  try {
+    const model = String(process.env.GEMINI_MODEL || 'gemini-3.8-flash').trim();
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemText }] },
+        contents,
+        generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
+      }),
+      signal: AbortSignal.timeout(45000)
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      console.error('ScholarHub AI provider error:', response.status, payload?.error?.message || 'Unknown provider error');
+      if (response.status === 429) return res.status(429).json({ error: 'The AI service is busy or its current free quota has been reached. Please try again later.' });
+      if (response.status === 400 || response.status === 404) return res.status(502).json({ error: 'The AI model or request is not available. Check GEMINI_MODEL in Render.' });
+      return res.status(502).json({ error: 'The AI service could not answer right now. Please try again shortly.' });
+    }
+    const answer = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
+    if (!answer) return res.status(502).json({ error: 'The AI service returned an empty answer. Please try again.' });
+    return res.json({ answer, model });
+  } catch (error) {
+    console.error('ScholarHub AI request failed:', error.name || error.message);
+    return res.status(504).json({ error: 'The AI Tutor took too long to respond. Please try again.' });
+  }
+});
+
+
 app.post('/api/auth/signup', requireSupabase, async (req, res) => {
   const { fullName, email, password, yearOfStudy, course, referralCode } = req.body || {};
   if (!fullName || !email || !password || !yearOfStudy || !course) return res.status(400).json({ error: 'Please complete all required fields.' });
