@@ -4,6 +4,10 @@ const path = require('path');
 const multer = require('multer');
 const { createClient } = require('@supabase/supabase-js');
 const webpush = require('web-push');
+const fs = require('fs');
+const { PDFDocument, degrees, rgb } = require('pdf-lib');
+const sharp = require('sharp');
+const WATERMARK_PATH = path.join(__dirname, 'public', 'assets', 'file_00000000b7d89208ad24ca46e3a5c090 (1).png');
 const pushConfigured = Boolean(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY && process.env.VAPID_SUBJECT);
 if (pushConfigured) webpush.setVapidDetails(process.env.VAPID_SUBJECT, process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
 async function sendPushToAll(client, payload) {
@@ -355,6 +359,69 @@ app.get('/api/materials/:id/open', authenticate, async (req, res) => {
 });
 
 // Stream a material through the authenticated app so mobile browsers can preview it without exposing public storage.
+// Prepare branded copies for download. The stored original is never modified.
+app.get('/api/materials/:id/download', authenticate, async (req, res) => {
+  const { data: material, error } = await req.userSupabase.from('materials')
+    .select('id,title,file_path,is_paid,course_id').eq('id', req.params.id).maybeSingle();
+  if (error) return res.status(500).json({ error: 'Could not find this material.' });
+  if (!material) return res.status(404).json({ error: 'This material is no longer available.' });
+  if (String(req.user.email || '').toLowerCase() !== ADMIN_EMAIL) {
+    const { data: profile, error: profileError } = await req.userSupabase.from('profiles').select('course_id').eq('id', req.user.id).maybeSingle();
+    if (profileError || !profile?.course_id || material.course_id !== profile.course_id) return res.status(403).json({ error: 'This resource belongs to a different course.' });
+  }
+  if (material.is_paid) {
+    const { data: subscription, error: subscriptionError } = await req.userSupabase.from('subscriptions')
+      .select('id').eq('user_id', req.user.id).eq('status', 'active')
+      .gt('expiry_date', new Date().toISOString()).limit(1).maybeSingle();
+    if (subscriptionError) return res.status(500).json({ error: 'Could not verify your subscription.' });
+    if (!subscription) return res.status(403).json({ error: 'This is premium material. Please activate a package to download it.' });
+  }
+  const { data: file, error: fileError } = await req.userSupabase.storage.from('materials').download(material.file_path);
+  if (fileError || !file) return res.status(500).json({ error: 'Could not load this material.' });
+  const input = Buffer.from(await file.arrayBuffer());
+  const rawName = String(material.file_path || '').split('/').pop() || 'resource';
+  const ext = (rawName.split('.').pop() || '').toLowerCase();
+  const safeTitle = String(material.title || 'ScholarHub-resource').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'ScholarHub-resource';
+  const fileName = safeTitle + (ext ? '.' + ext : '');
+  let output = input;
+  let contentType = 'application/octet-stream';
+  try {
+    if (ext === 'pdf') {
+      const pdf = await PDFDocument.load(input);
+      const stamp = await pdf.embedPng(fs.readFileSync(WATERMARK_PATH));
+      for (const page of pdf.getPages()) {
+        const { width, height } = page.getSize();
+        const stampWidth = Math.min(width * 0.48, 260);
+        const stampHeight = stampWidth * stamp.height / stamp.width;
+        page.drawImage(stamp, { x: (width-stampWidth)/2, y: (height-stampHeight)/2, width: stampWidth, height: stampHeight, rotate: degrees(-28), opacity: 0.20 });
+        page.drawText('Downloaded from ScholarHub', { x: 24, y: 14, size: 8, color: rgb(0.25,0.35,0.48), opacity: 0.8 });
+      }
+      output = Buffer.from(await pdf.save());
+      contentType = 'application/pdf';
+    } else if (['jpg','jpeg','png','webp'].includes(ext)) {
+      const metadata = await sharp(input).metadata();
+      const stampWidth = Math.max(80, Math.round(metadata.width * 0.28));
+      const stamp = await sharp(WATERMARK_PATH).resize({ width: stampWidth }).png().toBuffer();
+      const stampMeta = await sharp(stamp).metadata();
+      output = await sharp(input).composite([{ input: stamp, left: Math.max(0, metadata.width-stampMeta.width-12), top: Math.max(0, metadata.height-stampMeta.height-12), blend: 'over' }]).toBuffer();
+      contentType = ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'})[ext];
+    } else if (ext === 'txt') {
+      output = Buffer.concat([input, Buffer.from('\n\nDownloaded from ScholarHub | Learn Better. Revise Smarter.\n')]);
+      contentType = 'text/plain; charset=utf-8';
+    } else {
+      return res.status(415).json({ error: 'This file format needs a dedicated watermark converter. It has not been modified; please contact the administrator for a branded copy.' });
+    }
+  } catch (processingError) {
+    console.error('ScholarHub watermark processing failed:', ext, processingError.message);
+    return res.status(500).json({ error: 'We could not prepare the watermarked download. Please try again.' });
+  }
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Disposition', "attachment; filename*=UTF-8''" + encodeURIComponent(fileName));
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.send(output);
+});
+
 app.get('/api/materials/:id/content', authenticate, async (req, res) => {
   const { data: material, error } = await req.userSupabase
     .from('materials')
