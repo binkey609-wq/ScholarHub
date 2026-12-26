@@ -101,8 +101,10 @@ app.post('/api/ai/chat', authenticate, async (req, res) => {
     if (!response.ok) {
       console.error('ScholarHub AI provider error:', response.status, payload?.error?.message || 'Unknown provider error');
       if (response.status === 429) return res.status(429).json({ error: 'The AI service is busy or its current free quota has been reached. Please try again later.' });
-      if (response.status === 400 || response.status === 404) return res.status(502).json({ error: 'The AI model or request is not available. Check GEMINI_MODEL in Render.' });
-      return res.status(502).json({ error: 'The AI service could not answer right now. Please try again shortly.' });
+      if (response.status === 401 || response.status === 403) return res.status(502).json({ error: 'Google rejected the AI API key or this API is not enabled for the key. Check that GEMINI_API_KEY in Render is the complete, active Google AI Studio key and that it has no website/referrer restriction.' });
+      if (response.status === 400) return res.status(502).json({ error: 'Google rejected the AI request. Check the AI model setting and request configuration in Render.' });
+      if (response.status === 404) return res.status(502).json({ error: 'The configured Gemini model was not found. Remove GEMINI_MODEL from Render to use the supported default gemini-3.8-flash.' });
+      return res.status(502).json({ error: 'Google AI returned a temporary server error (HTTP ' + response.status + '). Please try again shortly.' });
     }
     const answer = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
     if (!answer) return res.status(502).json({ error: 'The AI service returned an empty answer. Please try again.' });
