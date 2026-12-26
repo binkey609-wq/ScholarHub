@@ -105,7 +105,7 @@ async function renderAiTutor() {
   const box=document.getElementById('aiChatMessages'); if(box) box.scrollTop=box.scrollHeight;
 }
 function aiDecodeEntities(value) {
-  return String(value ?? '').replace(/&(?:#(\\d+)|#x([\\da-f]+)|(amp|lt|gt|quot|apos));/gi, (match, dec, hex, named) => {
+  return String(value ?? '').replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos));/gi, (match, dec, hex, named) => {
     if (dec) return String.fromCodePoint(Math.min(Number(dec), 0x10ffff));
     if (hex) return String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff));
     return ({amp:'&',lt:'<',gt:'>',quot:'"',apos:"'"})[String(named).toLowerCase()] || match;
@@ -113,34 +113,35 @@ function aiDecodeEntities(value) {
 }
 function aiInlineMarkdown(value) {
   let safe=esc(value);
-  safe=safe.replace(/\\\\(?=[#*_$])/g,'');
+  safe=safe.replace(/\\(?=[#*_$])/g,'');
   safe=safe.replace(/\x60([^\x60]+)\x60/g,'<code>$1</code>');
-  safe=safe.replace(/\\*\\*([^*]+)\\*\\*/g,'<strong>$1</strong>');
+  safe=safe.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>');
   safe=safe.replace(/__([^_]+)__/g,'<strong>$1</strong>');
-  safe=safe.replace(/(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)/g,'<em>$1</em>');
-  safe=safe.replace(/(?<!_)_([^_\\n]+)_(?!_)/g,'<em>$1</em>');
-  safe=safe.replace(/\\$([^$\\n]+)\\$/g,'<span class="ai-inline-math">$1</span>');
+  safe=safe.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g,'<em>$1</em>');
+  safe=safe.replace(/(?<!_)_([^_\n]+)_(?!_)/g,'<em>$1</em>');
+  safe=safe.replace(/\$([^$\n]+)\$/g,'<span class="ai-inline-math">$1</span>');
   return safe;
 }
 function renderAiMarkdown(raw) {
-  const source=aiDecodeEntities(raw).replace(/\\r\\n?/g,'\\n').replace(/\\\\(?=[#*])/g,'');
-  const lines=source.split('\\n'); let html='', paragraph=[], list='';
+  const source=aiDecodeEntities(raw).replace(/\r\n?/g,'\n').replace(/\\(?=[#*_$-])/g,'');
+  const lines=source.split('\n'); let html='', paragraph=[], list='';
   const flushParagraph=()=>{if(paragraph.length){html+='<p>'+paragraph.map(aiInlineMarkdown).join('<br>')+'</p>';paragraph=[];}};
   const closeList=()=>{if(list){html+=(list==='ul'?'</ul>':'</ol>');list='';}};
   for(let i=0;i<lines.length;i++){
     const line=lines[i], trimmed=line.trim();
     if(!trimmed){flushParagraph();closeList();continue;}
-    if(trimmed.startsWith('$')){
+    if(/^---+$/.test(trimmed)){flushParagraph();closeList();html+='<hr>';continue;}
+    if(trimmed.startsWith('$$')){
       flushParagraph();closeList();
       let equation=trimmed.slice(2);
-      if(equation.endsWith('$') && equation.length>2) equation=equation.slice(0,-2);
-      else {while(i+1<lines.length&&!lines[i+1].includes('$')) equation+='\\n'+lines[++i];if(i+1<lines.length)equation+='\\n'+lines[++i].replace('$','');}
+      if(equation.endsWith('$$') && equation.length>2) equation=equation.slice(0,-2);
+      else {while(i+1<lines.length&&!lines[i+1].includes('$$')) equation+='\n'+lines[++i];if(i+1<lines.length)equation+='\n'+lines[++i].replace('$$','');}
       html+='<div class="ai-math-block">'+esc(equation.trim())+'</div>';continue;
     }
-    const heading=trimmed.match(/^(#{1,6})\\s+(.+)$/);
+    const heading=trimmed.match(/^(#{1,6})\s+(.+)$/);
     if(heading){flushParagraph();closeList();const level=Math.min(heading[1].length,4);html+='<h'+level+'>'+aiInlineMarkdown(heading[2])+'</h'+level+'>';continue;}
-    const bullet=trimmed.match(/^[-*+]\\s+(.+)$/);
-    const numbered=trimmed.match(/^\\d+[.)]\\s+(.+)$/);
+    const bullet=trimmed.match(/^[-*+]\s+(.+)$/);
+    const numbered=trimmed.match(/^\d+[.)]\s+(.+)$/);
     if(bullet||numbered){flushParagraph();const type=bullet?'ul':'ol';if(list!==type){closeList();list=type;html+=type==='ul'?'<ul>':'<ol>';}html+='<li>'+aiInlineMarkdown((bullet||numbered)[1])+'</li>';continue;}
     closeList();paragraph.push(trimmed);
   }
