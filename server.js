@@ -92,19 +92,29 @@ app.post('/api/ai/chat', authenticate, async (req, res) => {
       contents,
       generationConfig: { temperature: 0.45, maxOutputTokens: 1400 }
     });
-    let response;
-    // Gemini can return 503 during temporary capacity spikes. Retry transient
-    // provider errors twice with a short exponential backoff.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: requestBody,
-        signal: AbortSignal.timeout(45000)
-      });
-      if (![500, 502, 503, 504].includes(response.status) || attempt === 2) break;
-      console.warn('ScholarHub AI temporary provider error:', response.status, '- retrying attempt', attempt + 2);
-      await new Promise(resolve => setTimeout(resolve, 1000 * (2 ** attempt)));
+    async function requestGemini(modelName, attempts) {
+      let result;
+      for (let attempt = 0; attempt < attempts; attempt++) {
+        result = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(modelName) + ':generateContent?key=' + encodeURIComponent(apiKey), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: requestBody,
+          signal: AbortSignal.timeout(45000)
+        });
+        if (![500, 502, 503, 504].includes(result.status) || attempt === attempts - 1) break;
+        console.warn('ScholarHub AI temporary provider error:', result.status, '- retrying', modelName, 'attempt', attempt + 2);
+        await new Promise(resolve => setTimeout(resolve, 1000 * (2 ** attempt)));
+      }
+      return result;
+    }
+    let response = await requestGemini(model, 3);
+    let usedModel = model;
+    // If the primary Flash model remains overloaded, try Google's smaller
+    // Flash-Lite model once with a short retry instead of failing the student.
+    if (response.status === 503 && model !== 'gemini-3.5-flash-lite') {
+      console.warn('ScholarHub AI primary model remained overloaded; trying gemini-3.5-flash-lite.');
+      response = await requestGemini('gemini-3.5-flash-lite', 2);
+      usedModel = 'gemini-3.5-flash-lite';
     }
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -117,7 +127,7 @@ app.post('/api/ai/chat', authenticate, async (req, res) => {
     }
     const answer = (payload.candidates?.[0]?.content?.parts || []).map(part => part.text || '').join('').trim();
     if (!answer) return res.status(502).json({ error: 'The AI service returned an empty answer. Please try again.' });
-    return res.json({ answer, model });
+    return res.json({ answer, model: usedModel });
   } catch (error) {
     console.error('ScholarHub AI request failed:', error.name || error.message);
     return res.status(504).json({ error: 'The AI Tutor took too long to respond. Please try again.' });
