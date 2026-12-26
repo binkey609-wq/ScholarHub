@@ -114,7 +114,6 @@ async function renderAiTutor() {
       <div class="ai-tutor-intro"><div class="ai-tutor-mark">✦</div><div><p class="eyebrow">YOUR LEARNING COMPANION</p><h2>What are you studying today?</h2><p>Ask a question, get a clear explanation, or practise a topic step by step.</p></div></div>
       <div class="ai-history-panel"><div class="ai-history-heading"><strong>Previous chats</strong><button type="button" class="text-btn" id="aiNewChat">+ New chat</button></div><div class="ai-history-list" id="aiChatHistory"><p class="ai-history-empty">Loading saved chats…</p></div></div>
       <div class="ai-chat-messages" id="aiChatMessages" aria-live="polite"><div class="ai-message ai-from-tutor"><strong>ScholarHub AI Tutor</strong><p>Hello! I'm here to help you understand your coursework. What would you like to learn today?</p></div></div>
-      <div class="ai-quick-prompts"><button type="button" data-ai-prompt="Explain a difficult concept step by step.">Explain a concept</button><button type="button" data-ai-prompt="Give me a practice quiz and mark my answers.">Practice quiz</button><button type="button" data-ai-prompt="Help me solve a Mathematics problem step by step.">Solve a problem</button><button type="button" data-ai-prompt="Show me how to make concise revision notes for a topic.">Revision notes</button></div>
       <form id="aiTutorForm" class="ai-chat-form"><textarea id="aiTutorInput" name="message" rows="2" maxlength="4000" required placeholder="Ask your academic question…"></textarea><button class="primary-btn" type="submit" aria-label="Send question">Send ↑</button></form>
       <p class="ai-privacy-note">Your chats are saved to your account. AI can make mistakes; check important academic information.</p>
     </section>`);
@@ -451,7 +450,6 @@ document.getElementById('notificationBtn')?.addEventListener('click',()=>renderN
 document.getElementById('aiTutorBtn')?.addEventListener('click',()=>renderSection('aiTutor'));
 appRoot.addEventListener('submit',event=>{if(event.target.id!=='aiTutorForm')return;event.preventDefault();sendAiMessage(event.target.elements.message.value);});
 appRoot.addEventListener('click',event=>{const item=event.target.closest('[data-ai-chat-id]');if(item)openAiConversation(item.dataset.aiChatId).catch(e=>showToast(e.message));});
-appRoot.addEventListener('click',event=>{const prompt=event.target.closest('[data-ai-prompt]');if(prompt)sendAiMessage(prompt.dataset.aiPrompt);});
 document.getElementById('menuBtn')?.addEventListener('click',()=>sidebar?.classList.toggle('open'));
 document.getElementById('logoutBtn')?.addEventListener('click',logout);
 init();
