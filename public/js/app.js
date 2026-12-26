@@ -59,9 +59,20 @@ function materialCard(item) {
   const category=/(past\s*paper|previous\s*(year|exam)?\s*paper|exam(ination)?\s*paper|end[-\s]*semester\s*(paper|exam)|mid[-\s]*term\s*paper|\bcat\s*[0-9]*\b)/i.test(searchable)?'papers':'notes';
   return '<article class="material library-material" data-material-category="'+category+'" data-material-search="'+esc(searchable)+'" data-material-title="'+esc(title.toLowerCase())+'" data-material-kind="'+(item.is_paid?'premium':'free')+'" data-material-date="'+esc(item.created_at||'')+'"><div class="file-icon">📄</div><div class="material-info"><strong>'+esc(title)+'</strong><span>'+esc(item.description || (item.unit_id?'Unit '+item.unit_id:'Academic resource'))+' · '+(item.created_at?new Date(item.created_at).toLocaleDateString():'Recently added')+'</span></div><span class="notification-count '+(item.is_paid?'library-premium':'library-free')+'">'+(item.is_paid?'Premium access':'Free resource')+'</span><button type="button" class="download-btn'+(item.is_paid?' premium':'')+'" data-open-material="'+esc(item.id)+'">'+(item.is_paid?'View access':'Open resource')+' <span aria-hidden="true">↗</span></button></article>';
 }
-async function loadMaterials() {
-  const data = await api('/api/materials');
-  return data.materials || [];
+let materialsCache = null;
+let materialsCacheAt = 0;
+let materialsRequest = null;
+async function loadMaterials(forceRefresh = false) {
+  const fresh = materialsCache && (Date.now() - materialsCacheAt < 45000);
+  if (!forceRefresh && fresh) return materialsCache;
+  if (!materialsRequest) {
+    materialsRequest = api('/api/materials').then(data => {
+      materialsCache = data.materials || [];
+      materialsCacheAt = Date.now();
+      return materialsCache;
+    }).finally(() => { materialsRequest = null; });
+  }
+  return materialsRequest;
 }
 async function renderHome() {
   const name = profile?.full_name || user?.user_metadata?.full_name || user?.email || 'Student';
@@ -115,6 +126,8 @@ async function renderHelpCenter(){try{const d=await api('/api/support'),ts=d.thr
 async function renderSupportThread(id){try{const d=await api('/api/support'),t=(d.threads||[]).find(x=>x.id===id);if(!t)return renderHelpCenter();const messages=t.messages.map(m=>'<article class="support-message '+(m.sender_role==='admin'?'from-admin':'from-student')+'"><small>'+(m.sender_role==='admin'?'ScholarHub Admin':'You')+' · '+new Date(m.created_at).toLocaleString()+'</small><p>'+esc(m.message)+'</p></article>').join('');shell(titles.help,'<button class="text-btn" data-section="help">← All conversations</button><section class="panel"><h3>'+esc(t.subject)+'</h3><div class="support-conversation">'+messages+'</div><form id="supportReplyForm" data-thread-id="'+esc(t.id)+'" class="support-form"><label>Reply<textarea name="message" rows="3" maxlength="5000" required></textarea></label><button class="primary-btn" type="submit">Send reply</button></form></section>');}catch(e){showToast(e.message);}}
 async function renderSection(section) {
   document.querySelectorAll('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.section === section));
+  // Render immediate feedback before any network request or database lookup.
+  shell(titles[section] || 'ScholarHub', '<section class="panel navigation-loading" aria-live="polite"><span class="loading-spinner" aria-hidden="true"></span><strong>Loading your '+esc(titles[section] || 'page')+'…</strong><p>Just a moment.</p></section>');
   if (section === 'home') return renderHome();
   if (section === 'help') return renderHelpCenter();
   if (section === 'profile') {
