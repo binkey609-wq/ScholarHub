@@ -92,16 +92,34 @@ async function renderHome() {
 }
 
 let aiConversation = [];
+let activeAiConversationId = null;
+async function loadAiHistory() {
+  const result = await api('/api/ai/conversations');
+  const list = document.getElementById('aiChatHistory');
+  if (!list) return;
+  list.innerHTML = (result.conversations || []).map(chat => '<button type="button" class="ai-history-item '+(chat.id===activeAiConversationId?'active':'')+'" data-ai-chat-id="'+esc(chat.id)+'">'+esc(chat.title)+'</button>').join('') || '<p class="ai-history-empty">Your saved chats will appear here.</p>';
+}
+async function openAiConversation(id) {
+  const result = await api('/api/ai/conversations/'+encodeURIComponent(id)+'/messages');
+  activeAiConversationId=id; aiConversation=[];
+  const box=document.getElementById('aiChatMessages'); if(!box)return;
+  box.innerHTML='';
+  (result.messages||[]).forEach(message=>{aiConversation.push({role:message.role,text:message.content});addAiMessage(message.role,message.content);});
+  await loadAiHistory();
+}
 async function renderAiTutor() {
-  aiConversation = [];
+  aiConversation=[]; activeAiConversationId=null;
   shell(titles.aiTutor, `
     <section class="ai-tutor-page">
       <div class="ai-tutor-intro"><div class="ai-tutor-mark">✦</div><div><p class="eyebrow">YOUR LEARNING COMPANION</p><h2>What are you studying today?</h2><p>Ask a question, get a clear explanation, or practise a topic step by step.</p></div></div>
+      <div class="ai-history-panel"><div class="ai-history-heading"><strong>Previous chats</strong><button type="button" class="text-btn" id="aiNewChat">+ New chat</button></div><div class="ai-history-list" id="aiChatHistory"><p class="ai-history-empty">Loading saved chats…</p></div></div>
       <div class="ai-chat-messages" id="aiChatMessages" aria-live="polite"><div class="ai-message ai-from-tutor"><strong>ScholarHub AI Tutor</strong><p>Hello! I'm here to help you understand your coursework. What would you like to learn today?</p></div></div>
       <div class="ai-quick-prompts"><button type="button" data-ai-prompt="Explain a difficult concept step by step.">Explain a concept</button><button type="button" data-ai-prompt="Give me a practice quiz and mark my answers.">Practice quiz</button><button type="button" data-ai-prompt="Help me solve a Mathematics problem step by step.">Solve a problem</button><button type="button" data-ai-prompt="Show me how to make concise revision notes for a topic.">Revision notes</button></div>
       <form id="aiTutorForm" class="ai-chat-form"><textarea id="aiTutorInput" name="message" rows="2" maxlength="4000" required placeholder="Ask your academic question…"></textarea><button class="primary-btn" type="submit" aria-label="Send question">Send ↑</button></form>
-      <p class="ai-privacy-note">AI can make mistakes. Check important academic information. Do not share passwords or private personal information.</p>
+      <p class="ai-privacy-note">Your chats are saved to your account. AI can make mistakes; check important academic information.</p>
     </section>`);
+  document.getElementById('aiNewChat')?.addEventListener('click',()=>{activeAiConversationId=null;aiConversation=[];const box=document.getElementById('aiChatMessages');if(box)box.innerHTML='<div class="ai-message ai-from-tutor"><strong>ScholarHub AI Tutor</strong><p>New study chat. What would you like to learn?</p></div>';loadAiHistory().catch(e=>showToast(e.message));});
+  try{await loadAiHistory();}catch(e){showToast(e.message);}
   const box=document.getElementById('aiChatMessages'); if(box) box.scrollTop=box.scrollHeight;
 }
 function aiDecodeEntities(value) {
@@ -163,9 +181,15 @@ async function sendAiMessage(raw) {
   addAiMessage('user',message);
   const history=aiConversation.slice(-10);
   try{
+    if(!activeAiConversationId){
+      const created=await api('/api/ai/conversations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:message.slice(0,70)})});
+      activeAiConversationId=created.conversation.id;
+    }
+    await api('/api/ai/conversations/'+encodeURIComponent(activeAiConversationId)+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'user',content:message})});
     const result=await api('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message,history})});
     aiConversation.push({role:'user',text:message},{role:'model',text:result.answer});
-    addAiMessage('model',result.answer);
+    await api('/api/ai/conversations/'+encodeURIComponent(activeAiConversationId)+'/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({role:'model',content:result.answer})});
+    addAiMessage('model',result.answer); await loadAiHistory();
   }catch(error){addAiMessage('model',error.message||'I could not answer just now. Please try again.');}
   finally{if(send){send.disabled=false;send.textContent='Send ↑';}if(input)input.focus();}
 }
@@ -426,6 +450,7 @@ appRoot.addEventListener('click', async event => {
 document.getElementById('notificationBtn')?.addEventListener('click',()=>renderNotifications());
 document.getElementById('aiTutorBtn')?.addEventListener('click',()=>renderSection('aiTutor'));
 appRoot.addEventListener('submit',event=>{if(event.target.id!=='aiTutorForm')return;event.preventDefault();sendAiMessage(event.target.elements.message.value);});
+appRoot.addEventListener('click',event=>{const item=event.target.closest('[data-ai-chat-id]');if(item)openAiConversation(item.dataset.aiChatId).catch(e=>showToast(e.message));});
 appRoot.addEventListener('click',event=>{const prompt=event.target.closest('[data-ai-prompt]');if(prompt)sendAiMessage(prompt.dataset.aiPrompt);});
 document.getElementById('menuBtn')?.addEventListener('click',()=>sidebar?.classList.toggle('open'));
 document.getElementById('logoutBtn')?.addEventListener('click',logout);
