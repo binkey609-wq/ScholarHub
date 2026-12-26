@@ -19,4 +19,12 @@ form.addEventListener('submit',async e=>{e.preventDefault();message.className='a
 try{const response=await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:form.email.value,password:form.password.value})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Could not log in.');if(data.session)localStorage.setItem('scholarhub_session',JSON.stringify(data.session));if(data.user)localStorage.setItem('scholarhub_user',JSON.stringify(data.user));message.textContent='Login successful. Opening your dashboard…';message.className='auth-message show success';window.location.assign(String(data.user?.email||'').toLowerCase()==='ebeitimothy19@gmail.com'?'/admin':'/dashboard');}
 catch(err){message.textContent=err.message;message.className='auth-message show error';}
 finally{submit.disabled=false;submit.textContent='Log in securely →';}});
-</script></body></html>
+</script><footer class="scholarhub-social-footer" aria-label="ScholarHub social media links">
+<strong>Follow us on</strong>
+<div class="scholarhub-social-links">
+<a href="https://vm.tiktok.com/ZS9mR3FVH5JEr-DAhoZ/" target="_blank" rel="noopener noreferrer" aria-label="Follow ScholarHub on TikTok" title="TikTok"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 7.1a6.8 6.8 0 0 1-4.2-1.5v8.1a6.3 6.3 0 1 1-5.4-6.2v3.3a3 3 0 1 0 2.1 2.9V2.5h3.3c.2 2.1 1.8 3.8 4.2 4.1z"/></svg></a>
+<a href="https://www.facebook.com/profile.php?id=61592215838793" target="_blank" rel="noopener noreferrer" aria-label="Follow ScholarHub on Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 21v-8h2.7l.4-3.1h-3.1v-2c0-.9.3-1.5 1.6-1.5h1.7V3.6c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.1H7.3V13h2.8v8z"/></svg></a>
+<a href="mailto:scholarhub254@gmail.com" aria-label="Email ScholarHub" title="Email"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2m9 8 8.5-5.5h-17zM3 17h18V9l-9 5.8L3 9z"/></svg></a>
+<a href="https://www.youtube.com/@ScholarHub254" target="_blank" rel="noopener noreferrer" aria-label="Subscribe to ScholarHub on YouTube" title="YouTube"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8M9.6 15.8V8.2l6.3 3.8z"/></svg></a>
+</div>
+</footer></body></html>
