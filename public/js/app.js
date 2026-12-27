@@ -66,7 +66,7 @@ function materialCard(item) {
   const title=String(item.title||'Untitled resource');
   const searchable=(title+' '+(item.description||'')+' '+(item.unit_id||'')).toLowerCase();
   const category=/(past\s*paper|previous\s*(year|exam)?\s*paper|exam(ination)?\s*paper|end[-\s]*semester\s*(paper|exam)|mid[-\s]*term\s*paper|\bcat\s*[0-9]*\b)/i.test(searchable)?'papers':'notes';
-  return '<article class="material library-material" data-material-category="'+category+'" data-material-search="'+esc(searchable)+'" data-material-title="'+esc(title.toLowerCase())+'" data-material-kind="'+(item.is_paid?'premium':'free')+'" data-material-date="'+esc(item.created_at||'')+'"><div class="file-icon">📄</div><div class="material-info"><strong>'+esc(title)+'</strong><span>'+esc(item.description || (item.unit_id?'Unit '+item.unit_id:'Academic resource'))+' · '+(item.created_at?new Date(item.created_at).toLocaleDateString():'Recently added')+'</span></div><span class="notification-count '+(item.is_paid?'library-premium':'library-free')+'">'+(item.is_paid?'Premium access':'Free resource')+'</span><button type="button" class="download-btn'+(item.is_paid?' premium':'')+'" data-open-material="'+esc(item.id)+'">'+(item.is_paid?'View access':'Open resource')+' <span aria-hidden="true">↗</span></button><button type="button" class="material-download-icon" data-download-material="'+esc(item.id)+'" aria-label="Download '+esc(title)+'" title="Download resource"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v3h16v-3"/></svg></button></article>';
+  return '<article class="material library-material" data-material-category="'+category+'" data-material-search="'+esc(searchable)+'" data-material-title="'+esc(title.toLowerCase())+'" data-material-kind="'+(item.is_paid?'premium':'free')+'" data-material-date="'+esc(item.created_at||'')+'"><div class="file-icon">📄</div><div class="material-info"><strong>'+esc(title)+'</strong><span>'+esc(item.description || (item.unit_id?'Unit '+item.unit_id:'Academic resource'))+' · '+(item.created_at?new Date(item.created_at).toLocaleDateString():'Recently added')+'</span></div><span class="notification-count '+(item.is_paid?'library-premium':'library-free')+'">'+(item.is_paid?'Premium access':'Free resource')+'</span><button type="button" class="download-btn'+(item.is_paid?' premium':'')+'" data-open-material="'+esc(item.id)+'">'+(item.is_paid?'View access':'Open resource')+' <span aria-hidden="true">↗</span></button></article>';
 }
 let materialsCache = null;
 let materialsCacheAt = 0;
@@ -445,35 +445,6 @@ appRoot.addEventListener('click', async event => {
       choice.disabled = false;
       choice.textContent = previousLabel;
       showToast(error.message);
-    }
-    return;
-  }
-  const downloadButton = event.target.closest('[data-download-material]');
-  if (downloadButton) {
-    downloadButton.disabled = true;
-    downloadButton.setAttribute('aria-label', 'Preparing download');
-    try {
-      const response = await fetch('/api/materials/' + encodeURIComponent(downloadButton.dataset.downloadMaterial) + '/download', {
-        headers: { Authorization: 'Bearer ' + session.access_token }
-      });
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || 'Could not prepare this download.');
-      }
-      const blob = await response.blob();
-      const disposition = response.headers.get('Content-Disposition') || '';
-      const match = disposition.match(/filename\\*=UTF-8''([^;]+)/i);
-      const filename = match ? decodeURIComponent(match[1]) : 'ScholarHub-resource';
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url; anchor.download = filename;
-      document.body.appendChild(anchor); anchor.click(); anchor.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch (error) {
-      showToast(error.message || 'Download failed.');
-    } finally {
-      downloadButton.disabled = false;
-      downloadButton.setAttribute('aria-label', 'Download resource');
     }
     return;
   }
