@@ -386,7 +386,8 @@ app.get('/api/materials/:id/download', authenticate, async (req, res) => {
   try {
     if (ext === 'pdf') {
       const pdf = await PDFDocument.load(input);
-      const stamp = await pdf.embedJpg(fs.readFileSync(WATERMARK_PATH));
+      const normalizedStamp = await sharp(fs.readFileSync(WATERMARK_PATH)).png().toBuffer();
+      const stamp = await pdf.embedPng(normalizedStamp);
       for (const page of pdf.getPages()) {
         const { width, height } = page.getSize();
         const stampWidth = Math.min(width * 0.48, 260);
