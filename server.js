@@ -350,12 +350,10 @@ app.get('/api/materials/:id/open', authenticate, async (req, res) => {
   const extension = rawName.includes('.') ? rawName.split('.').pop().toLowerCase() : '';
   const mimeTypes = { pdf:'application/pdf', doc:'application/msword', docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ppt:'application/vnd.ms-powerpoint', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation', txt:'text/plain', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png' };
   const fileName = String(material.title || 'academic-material').replace(/[\\/:*?"<>|]+/g, '-').trim() + (extension ? '.' + extension : '');
-  const [{ data: preview, error: previewError }, { data: download, error: downloadError }] = await Promise.all([
-    req.userSupabase.storage.from('materials').createSignedUrl(material.file_path, 300),
-    req.userSupabase.storage.from('materials').createSignedUrl(material.file_path, 300, { download: fileName })
-  ]);
-  if (previewError || downloadError || !preview?.signedUrl || !download?.signedUrl) return res.status(500).json({ error: 'We could not prepare this file. Please try again, or contact the administrator if it keeps failing.' });
-  return res.json({ url: preview.signedUrl, download_url: download.signedUrl, title: material.title, file_name: fileName, mime_type: mimeTypes[extension] || 'application/octet-stream' });
+  const { data: preview, error: previewError } = await req.userSupabase.storage.from('materials').createSignedUrl(material.file_path, 300);
+  if (previewError || !preview?.signedUrl) return res.status(500).json({ error: 'We could not prepare this file. Please try again, or contact the administrator if it keeps failing.' });
+  // Downloads must use the authenticated watermark endpoint, never a direct Supabase storage URL.
+  return res.json({ url: preview.signedUrl, download_url: '/api/materials/' + encodeURIComponent(material.id) + '/download', title: material.title, file_name: fileName, mime_type: mimeTypes[extension] || 'application/octet-stream' });
 });
 
 // Stream a material through the authenticated app so mobile browsers can preview it without exposing public storage.
