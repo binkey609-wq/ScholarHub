@@ -390,10 +390,19 @@ app.get('/api/materials/:id/download', authenticate, async (req, res) => {
       const stamp = await pdf.embedPng(normalizedStamp);
       for (const page of pdf.getPages()) {
         const { width, height } = page.getSize();
-        const stampWidth = Math.min(width * 0.48, 260);
+        // Keep the stamp in the lower-right margin so it does not cover questions,
+        // headings, diagrams, or other content near the top of past-paper pages.
+        const stampWidth = Math.min(width * 0.18, 105);
         const stampHeight = stampWidth * stamp.height / stamp.width;
-        page.drawImage(stamp, { x: (width-stampWidth)/2, y: (height-stampHeight)/2, width: stampWidth, height: stampHeight, rotate: degrees(-28), opacity: 0.20 });
-        page.drawText('Downloaded from ScholarHub', { x: 24, y: 14, size: 8, color: rgb(0.25,0.35,0.48), opacity: 0.8 });
+        const margin = 22;
+        page.drawImage(stamp, {
+          x: Math.max(margin, width - stampWidth - margin),
+          y: margin + 12,
+          width: stampWidth,
+          height: stampHeight,
+          opacity: 0.10
+        });
+        page.drawText('Downloaded from ScholarHub', { x: 24, y: 10, size: 7, color: rgb(0.38,0.43,0.52), opacity: 0.55 });
       }
       output = Buffer.from(await pdf.save());
       contentType = 'application/pdf';
