@@ -448,3 +448,9 @@ body.dark-mode .ai-from-tutor{background:#202d48;color:#edf2ff}
 .scholarhub-social-links a:hover{transform:translateY(-2px);background:var(--surface-2,var(--bg))}
 .scholarhub-social-links svg{width:16px;height:16px;fill:currentColor}
 @media(max-width:600px){.scholarhub-social-footer{margin:20px 0 6px;gap:10px}.scholarhub-social-links{gap:8px}}
+
+/* Compact download action on material cards */
+.material-download-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 40px;width:40px;height:40px;margin-left:8px;border:1px solid var(--border-color,#d6deea);border-radius:10px;background:var(--surface,#fff);color:var(--primary,#155eef);cursor:pointer;}
+.material-download-icon svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.material-download-icon:disabled{opacity:.55;cursor:wait;}
+@media(max-width:600px){.library-material{gap:8px}.material-download-icon{width:36px;height:36px;flex-basis:36px;margin-left:2px}}
