@@ -409,7 +409,17 @@ app.get('/api/materials/:id/download', authenticate, async (req, res) => {
     } else if (['jpg','jpeg','png','webp'].includes(ext)) {
       const metadata = await sharp(input).metadata();
       const stampWidth = Math.max(80, Math.round(metadata.width * 0.28));
-      const stamp = await sharp(WATERMARK_PATH).resize({ width: stampWidth }).png().toBuffer();
+      // Keep the existing stamp size and lower-right placement, but make it
+      // translucent so text and diagrams remain readable beneath it.
+      const stampRaw = await sharp(WATERMARK_PATH)
+        .resize({ width: stampWidth })
+        .ensureAlpha()
+        .raw()
+        .toBuffer({ resolveWithObject: true });
+      for (let i = 3; i < stampRaw.data.length; i += stampRaw.info.channels) {
+        stampRaw.data[i] = Math.round(stampRaw.data[i] * 0.14);
+      }
+      const stamp = await sharp(stampRaw.data, { raw: stampRaw.info }).png().toBuffer();
       const stampMeta = await sharp(stamp).metadata();
       output = await sharp(input).composite([{ input: stamp, left: Math.max(0, metadata.width-stampMeta.width-12), top: Math.max(0, metadata.height-stampMeta.height-12), blend: 'over' }]).toBuffer();
       contentType = ({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp'})[ext];
