@@ -479,22 +479,15 @@ appRoot.addEventListener('click', async event => {
   }
   const openButton = event.target.closest('[data-open-material]');
   if (!openButton) return;
-  // Open the secure, short-lived resource link in a new browser tab.
-  // Open the tab synchronously so mobile browsers do not block it as a popup.
-  const browserTab = window.open('about:blank', '_blank');
+  // Open inside ScholarHub's viewer so the branded download control is visible.
   openButton.disabled = true;
   const oldLabel = openButton.textContent;
   openButton.textContent = 'Opening…';
   try {
     const result = await api('/api/materials/' + encodeURIComponent(openButton.dataset.openMaterial) + '/open');
-    if (!result.url) throw new Error('A browser link could not be created for this resource.');
-    if (browserTab) {
-      browserTab.location.replace(result.url);
-    } else {
-      showToast('Your browser blocked the new tab. Allow pop-ups for ScholarHub, then try again.');
-    }
+    if (!result.url) throw new Error('A preview link could not be created for this resource.');
+    await showMaterialViewer({ ...result, id: openButton.dataset.openMaterial });
   } catch (error) {
-    if (browserTab && !browserTab.closed) browserTab.close();
     showToast(error.message || 'We could not open this material. Please try again.');
   } finally {
     openButton.disabled = false;
