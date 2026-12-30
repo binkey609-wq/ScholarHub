@@ -10,6 +10,7 @@
   "theme_color": "#315bea",
   "orientation": "portrait-primary",
   "icons": [
-    { "src": "/icons/scholarhub.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    { "src": "/icons/scholarhub-newyear-128.png", "sizes": "128x128", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/scholarhub.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
   ]
 }
