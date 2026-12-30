@@ -510,7 +510,6 @@ if('serviceWorker' in navigator && location.protocol==='https:'){
     updatePromptShown=true;
     const accepted=window.confirm('A new ScholarHub update is available. Update now?');
     if(accepted){
-      refreshingForUpdate=true;
       registration.waiting.postMessage({type:'SKIP_WAITING'});
     }else{
       updatePromptShown=false;
