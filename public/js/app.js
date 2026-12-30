@@ -498,5 +498,36 @@ installButton?.addEventListener('click',async()=>{
   }else showInstallHelp();
 });
 if('serviceWorker' in navigator && location.protocol==='https:'){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+  let updatePromptShown=false;
+  let refreshingForUpdate=false;
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{
+    if(refreshingForUpdate)return;
+    refreshingForUpdate=true;
+    window.location.reload();
+  });
+  const offerUpdate=registration=>{
+    if(!registration.waiting||!navigator.serviceWorker.controller||updatePromptShown)return;
+    updatePromptShown=true;
+    const accepted=window.confirm('A new ScholarHub update is available. Update now?');
+    if(accepted){
+      refreshingForUpdate=true;
+      registration.waiting.postMessage({type:'SKIP_WAITING'});
+    }else{
+      updatePromptShown=false;
+    }
+  };
+  window.addEventListener('load',async()=>{
+    try{
+      const registration=await navigator.serviceWorker.register('/sw.js');
+      offerUpdate(registration);
+      registration.addEventListener('updatefound',()=>{
+        const installing=registration.installing;
+        if(!installing)return;
+        installing.addEventListener('statechange',()=>{
+          if(installing.state==='installed')offerUpdate(registration);
+        });
+      });
+      registration.update().catch(()=>{});
+    }catch(_){}
+  });
 }
